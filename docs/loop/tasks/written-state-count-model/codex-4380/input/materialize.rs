@@ -117,9 +117,7 @@ fn verify_parent<'a>(corpus: &'a [u8], exposure: &Path) -> Result<Vec<History<'a
         };
         let (batch, row, start, length) = (word(0)?, word(1)?, word(2)?, word(3)?);
         require(
-            batch == ordinal / 128
-                && row == ordinal % 128
-                && expected[ordinal] == (start, length),
+            batch == ordinal / 128 && row == ordinal % 128 && expected[ordinal] == (start, length),
             "parent shuffled schedule identity or extent mismatch",
         )?;
         let bytes = &ids[2 * start..2 * (start + length)];

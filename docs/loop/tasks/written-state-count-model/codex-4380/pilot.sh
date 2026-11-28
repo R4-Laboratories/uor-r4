@@ -28,8 +28,10 @@ for panel in small pilot; do
         awk -F '\t' -v name="$name" '$1==name{print $2"\t"$3}' "$data/$panel/orders.tsv" | cmp - <(cut -f1,2 "$tag.mass")
         printf '%s\n' "$cells" >> shards.list
         sha256sum "$tag.cells" >> cells.sha256
+        cat "$input" >> joined.bin
     done < "$data/$panel/shards.tsv"
     sha256sum --strict --status -c cells.sha256
+    tail -n +2 "$data/$panel/shards.tsv" | cut -f1 | sed 's/\.bin$/.cells/' | cmp - <(sed 's|.*/||' shards.list)
     if [[ $panel == small ]]; then
         "$b/emit" "$data/small/oracle.tsv" oracle.events
         for budget in 400 30270020; do
@@ -38,6 +40,7 @@ for panel in small pilot; do
             cmp "oracle-$budget.bin" "fit-$budget.bin"
         done
         cmp global-400.cells global-30270020.cells
+        "$b/reference" exact joined.bin global-400.cells > global.mass
         continue
     fi
     placeholder=$(printf '%064d' 0)
@@ -45,13 +48,19 @@ for panel in small pilot; do
     table_budget=$((30535687-$(stat -c%s "$tokenizer")-$(stat -c%s template.json)))
     for budget in 524288 "$table_budget"; do
         arm="budget-$budget"; mkdir "$arm"; cd "$arm"
-        /usr/bin/time -f '%e\t%M' -o merge.time "$b/merge" "$budget" table.bin "$dir/shards.list" 2> merge.log
+        extra=()
+        if [[ $budget == "$table_budget" ]]; then extra=("$dir/global.cells"); fi
+        /usr/bin/time -f '%e\t%M' -o merge.time "$b/merge" "$budget" table.bin "$dir/shards.list" "${extra[@]}" 2> merge.log
+        if (( ${#extra[@]} )); then
+            "$b/reference" mass "$dir/joined.bin" "$dir/global.cells" > "$dir/global.mass"
+        fi
         hash=$(sha256sum table.bin | cut -d' ' -f1)
         bash "$unit/deploy.sh" "$pilot_pin" "$hash" > manifest.json
         cp "$tokenizer" tokenizer.json
         jq -r '.table_sha256+"  "+.table, .tokenizer_sha256+"  "+.tokenizer' manifest.json | sha256sum --strict --status -c -
         test "$(stat -c%s manifest.json)" = "$(stat -c%s "$dir/template.json")"
         wc -c table.bin tokenizer.json manifest.json > assets.txt
+        [[ $(stat -c%s table.bin) -le $budget ]]
         for stratum in parent adapt; do
             input="$data/small/${stratum}-000000.bin"
             # The parity slice shares each stratum's first complete history with the pilot.
