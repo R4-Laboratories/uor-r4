@@ -73,6 +73,43 @@ fn first_error(actual: &[u16], expected: &[u16]) -> Value {
     }
 }
 
+fn reference(
+    tokenizer: &ByteBpeTokenizer,
+    case: &Value,
+    expected: &[u16],
+    copied: &[u16],
+) -> Result<()> {
+    let instruction = case["instruction"].as_str().ok_or("missing instruction")?;
+    let first = case["first_span"].as_str().ok_or("missing first span")?;
+    let second = case["second_span"].as_str().ok_or("missing second span")?;
+    let answer = match instruction {
+        "Copy the first sentence and end your reply." | "Quote sentence one and finish there." => {
+            first.to_owned()
+        }
+        "Copy the first sentence and then copy the second sentence."
+        | "Quote sentence one and follow it with a quote of sentence two." => {
+            format!("{first} {second}")
+        }
+        _ => return Err("unknown registered instruction".into()),
+    };
+    let decode = |ids: &[u16]| {
+        let ids: Vec<u32> = ids.iter().map(|&id| u32::from(id)).collect();
+        tokenizer.decode_bytes(&ids)
+    };
+    let content_ids = expected.strip_suffix(&[1]).ok_or("reference missing EOS")?;
+    require(
+        expected.len() < 48
+            && expected.len() > copied.len()
+            && expected.starts_with(copied)
+            && case["expected_reply"] == answer
+            && decode(content_ids) == format!(" {answer}").as_bytes()
+            && decode(copied) == format!(" {first}").as_bytes()
+            && case["expected_release_id"] == expected[copied.len()]
+            && (expected[copied.len()] == 1) == (answer == first),
+        "independent reconstruction of reference from instruction and source spans",
+    )
+}
+
 fn grade(tokenizer: &Path, cases_file: &Path, endpoint: &Path, id: usize) -> Result<Value> {
     let cases = records(cases_file)?;
     require((1..=16).contains(&id) && cases.len() == 16, "case roster")?;
@@ -228,6 +265,27 @@ fn grade(tokenizer: &Path, cases_file: &Path, endpoint: &Path, id: usize) -> Res
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [flag, tokenizer, cases] = args.as_slice() {
+        require(flag == "--references", "grader mode")?;
+        let tokenizer = ByteBpeTokenizer::from_tokenizer_json_bytes(&fs::read(tokenizer)?)
+            .ok_or("invalid tokenizer bytes")?;
+        let cases = records(Path::new(cases))?;
+        require(cases.len() == 16, "reference roster")?;
+        for case in &cases {
+            reference(
+                &tokenizer,
+                case,
+                &ids(&case["expected_ids"])?,
+                &ids(&case["emitted_ids"])?,
+            )?;
+        }
+        println!(
+            "{}",
+            json!({"reference_reconstruction":"PASS","rows":cases.len()})
+        );
+        return Ok(());
+    }
+
     let [tokenizer, cases, endpoint, id] = args.as_slice() else {
         return Err("usage: GRADER TOKENIZER CASES_JSONL ENDPOINT_DIRECTORY ROW_ID".into());
     };

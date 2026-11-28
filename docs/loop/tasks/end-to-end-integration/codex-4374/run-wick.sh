@@ -34,6 +34,8 @@ check a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377 "$tokeniz
 sha256sum "$grader" "$script" > tooling.sha256
 jq -s -e 'length == 16 and map(.id) == [range(1;17)]' "$cases/cases.jsonl" >/dev/null
 jq -r '[.id,.pair,.condition,.claim_pin] | @tsv' "$cases/cases.jsonl" > schedule.tsv
+"$grader" --references "$tokenizer" "$cases/cases.jsonl" > references.json
+
 exec 9<>"$HOME/uor-codex/20261118-diagnostics/wick-codex-gpu.lock"
 flock -n 9 || { echo 'Wick GPU lease occupied' >&2; exit 75; }
 nvidia-smi --query-gpu=name,uuid,compute_cap,memory.used,memory.free --format=csv,noheader > device.csv
@@ -68,7 +70,7 @@ for endpoint in zero paired; do
     printf '%s\0' "$runner" "${args[@]}" > "$endpoint/cuda-argv.nul"
     "$runner" "${args[@]}" > "$endpoint/cuda.jsonl" 2> "$endpoint/cuda-device.json"
     jq -e --arg model "$model_pin" '
-        .artifact_sha256==$model and .gpu_cc==[8,9] and .cap==1 and .eos==[1]
+        .artifact_sha256==$model and .gpu_cc==[8,9] and .cap==1 and .eos==[1,1]
         and .cubin_sha256=="8f5ab22af0074c38c582b17b1f92b5e5dff906b2bb366dccdadb99df7e23c713"
     ' "$endpoint/cuda-device.json" >/dev/null
     jq -s -e 'length == 8 and map(.pair_id) == [range(1;9)]' "$endpoint/cuda.jsonl" >/dev/null
