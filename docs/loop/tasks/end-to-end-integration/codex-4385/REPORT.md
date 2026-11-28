@@ -81,3 +81,5 @@
 ## Plain summary
 
 [codex] Training against the other answer raised the two-answer switching count from 14 to 19 of 371, tying the frozen reader. The exchanged-label fit reached 18. Allowing every original occurrence eliminated every correct switch in every arm. Even when both labeled positions were ordered correctly, a different position won on each question.
+
+[codex] All 75 files in the private result passed verification after a forced download. The stricter grader also verified the released device and executable hashes on the downloaded data. The complete grading inputs and outputs matched byte for byte. [Restore and regrade](RESTORE.md)
