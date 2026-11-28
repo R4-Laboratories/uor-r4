@@ -51,3 +51,26 @@ zstd -dc "$model_packet" | tar -C checkpoint -xf - "$model"
 printf '%s  %s\n' "$(jq -er .frozen_model_sha256 "$receipt")" "checkpoint/$model" \
     | sha256sum --strict -c -
 ```
+
+## Verify the fail-closed GPU preflight repeat
+
+Use the [qualification repeat receipt](evidence/qualification-restore.json) for the separate packet. It contains the corrected idle-probe controls, physical repeats of the capture and all client and tail arms, and two cross-attempt comparisons. The first-attempt receipt above still identifies the original archive with its original preflight.
+
+After restoring and verifying the first packet in `restored/`, set `repeat_receipt` to the absolute path of the qualification receipt. Reuse the `fetch` function and `download/` directory above.
+
+```bash
+mkdir qualification
+receipt=$repeat_receipt
+repeat_packet=$(fetch .)
+zstd -dc "$repeat_packet" | tar -C qualification -xf -
+repeat_manifest=$(jq -er .packet_manifest_sha256 "$receipt")
+printf '%s  %s\n' "$repeat_manifest" qualification/PACKET.sha256 | sha256sum --strict -c -
+(cd qualification && sha256sum --strict -c PACKET.sha256)
+for stage in idle-control device features scores served grades tail comparison; do
+    (cd "qualification/$stage" && sha256sum --strict -c members.sha256)
+done
+bash qualification/launch/compare-attempts.sh restored qualification > comparison.tsv
+cmp comparison.tsv qualification/launch/independent-comparison.tsv
+```
+
+The comparison checks 404 files byte for byte, including all 96 clients' responses, traces, statuses and stderr. It checks that all 96 invocations differ only in the value following `--trace`, the new per-attempt output path. Device stage durations and manifest timestamps belong to each attempt.
