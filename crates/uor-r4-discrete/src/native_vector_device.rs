@@ -793,4 +793,57 @@ mod tests {
             .iter()
             .all(|digest| digest.len() == 64));
     }
+
+    #[test]
+    fn cuda_designated_rival_matches_host_step_and_saved_read() -> Result<()> {
+        let engine = match NativeVectorEngine::new(0) {
+            Ok(engine) => engine,
+            Err(error) if std::env::var("UOR_REQUIRE_CUDA").as_deref() != Ok("1") => {
+                println!("SKIPPED (no CUDA device): {error}");
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        const ONE: i64 = 1 << 31;
+        const S: i64 = 1 << 18;
+        let identity = [ONE, 0, 0, 0];
+        let read = Q31FirstPickRead::new(vec![identity; 4], vec![identity; 4], vec![0; 16], 4)?;
+        let row = |lane0, lane1| {
+            let mut row = vec![0; 16];
+            row[0] = lane0;
+            row[1] = lane1;
+            row
+        };
+        let ids = [0, 0, 1, 2];
+        let table = [0; 48];
+        let base = [row(S, 0), row(0, S), row(3 * S / 4, S / 2)].concat();
+        for third in [base[32..].to_vec(), row(ONE, 0)] {
+            let stream = [base[..32].to_vec(), third, base[32..].to_vec()].concat();
+            for (target, rival) in [(1, 2), (2, 1)] {
+                let targets = [0, 0, 0, target];
+                let rivals = [0, 0, 0, rival];
+                let cuda = engine.read_train_pick_step_with_rivals(
+                    &read, &stream, &ids, &table, 1, 4, &targets, S as u64, 4, &rivals,
+                )?;
+                let host = read.train_pick_step_with_rivals(
+                    &stream, &ids, &table, 1, 4, &targets, S as u64, 4, &rivals,
+                )?;
+                assert_eq!(cuda, host);
+                assert_eq!(cuda.rivals, rivals);
+                let restored = Q31FirstPickRead::from_bytes(&cuda.read.to_bytes())?;
+                assert_eq!(
+                    engine.first_pick_read(&restored, &stream, &ids, &table, 1, 4)?,
+                    restored.apply(&stream, &ids, &table, 1, 4)?
+                );
+
+                let invalid = [0, 0, 0, target];
+                assert!(engine
+                    .read_train_pick_step_with_rivals(
+                        &read, &stream, &ids, &table, 1, 4, &targets, 0, 4, &invalid,
+                    )
+                    .is_err());
+            }
+        }
+        Ok(())
+    }
 }

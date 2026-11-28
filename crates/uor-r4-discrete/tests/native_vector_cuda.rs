@@ -370,45 +370,6 @@ fn fixture(scale: i64) -> Vec<i64> {
     [row(scale, 0), row(0, scale), row(3 * scale / 4, scale / 2)].concat()
 }
 
-#[test]
-fn cuda_designated_rival_matches_host_step_and_saved_read() -> uor_r4_discrete::Result<()> {
-    let Some(engine) = engine_or_skip()? else {
-        return Ok(());
-    };
-    let read = identity_read(16);
-    let ids = [0, 0, 1, 2];
-    let table = [0; 48];
-    let base = fixture(S);
-    for third in [base[32..].to_vec(), row(ONE, 0)] {
-        let stream = [base[..32].to_vec(), third, base[32..].to_vec()].concat();
-        for (target, rival) in [(1, 2), (2, 1)] {
-            let targets = [0, 0, 0, target];
-            let rivals = [0, 0, 0, rival];
-            let cuda = engine.read_train_pick_step_with_rivals(
-                &read, &stream, &ids, &table, 1, 4, &targets, S as u64, 4, &rivals,
-            )?;
-            let host = read.train_pick_step_with_rivals(
-                &stream, &ids, &table, 1, 4, &targets, S as u64, 4, &rivals,
-            )?;
-            assert_eq!(cuda, host);
-            assert_eq!(cuda.rivals, rivals);
-            let restored = Q31FirstPickRead::from_bytes(&cuda.read.to_bytes())?;
-            assert_eq!(
-                engine.first_pick_read(&restored, &stream, &ids, &table, 1, 4)?,
-                restored.apply(&stream, &ids, &table, 1, 4)?
-            );
-
-            let invalid = [0, 0, 0, target];
-            assert!(engine
-                .read_train_pick_step_with_rivals(
-                    &read, &stream, &ids, &table, 1, 4, &targets, 0, 4, &invalid,
-                )
-                .is_err());
-        }
-    }
-    Ok(())
-}
-
 /// One step on the device and through the host rule; every field must agree.
 #[allow(clippy::too_many_arguments)]
 fn train_parity(
