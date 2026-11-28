@@ -35,7 +35,9 @@
 
 ## Still open
 
-[codex] Keep this head opt-in. The observed drop from 18/24 to 1/12 paired wins puts the next investigation at the release-state read. Use the already frozen score tapes to compare signed action margins for correct and incorrect stops/continuations, then test whether differences track the article, history or requested answer extent on matched counterfactuals. Choose any new projection using development data and protect stops before opening a new reserve. Advancing the cursor for additional tokens cannot correct a false continue. Unsupplied source selection, equal-byte longer-context counts, open-ended useful replies and ordinary-device/browser qualification remain separate open gates.
+[codex] Keep this head opt-in. Readback of the frozen CUDA scores shows that the continuation has a higher advance margin than its paired stop on 21/24 TRAIN pairs and only 5/12 reserved pairs. Thus even changing the decision threshold cannot recover both actions on the seven reversed reserved pairs. The score is EOS distance minus advance distance. Next test whether the representation distinguishes requested answer extent when the article, source sentence, and history are held fixed and only the user instruction changes. [Frozen margins for all 72 rows](evidence/margins.tsv)
+
+[codex] Choose any new projection using development data and protect stops before opening a new reserve. Advancing the cursor for additional tokens cannot correct a false continue. Unsupplied source selection, equal-byte longer-context counts, open-ended useful replies and ordinary-device/browser qualification remain separate open gates.
 
 ## Plain summary
 
