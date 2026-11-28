@@ -1,11 +1,33 @@
 # Full matched count fit and ordinary reply comparison
 
-## Open measurement
+## What did not work
 
-[codex] The full comparator fit is running on Wick. Released conversation grades, first wrong IDs, exact pairs and the cost of the final global merge are pending. The fit has sealed more than half of its 3,084 shards. The approved inputs account for 100,051,587 supervised original IDs and 840,187,294 exact suffix votes across nine orders. The 89-pair conversation comparison uses training examples; it will measure whether each representation retained information it was given. The 26 reserved pairs and official held data stay sealed. [Registration](SHEET.md) · [Fit release](GO-FULL.md)
+[codex] Independent review found a missing ordinary-client argument in the evaluation launcher. The earlier launcher would have failed after spending compute on the two native endpoints. The corrected runner and its arguments were checked before conversation scoring. [Evaluation FIT](FIT-EVAL.md)
 
-[codex] Independent review found and corrected an evaluation-driver argument error before any conversation scoring. The corrected runner binds the actual ordinary count client and tests all 178 input histories against original token IDs. The finite controls distinguish wrong first tokens, wrong EOS boundaries and one reply reused across a pair. The ordinary reader's finite replies and traces agreed with the numeric reader for EOS, cap and absent key. [Evaluation FIT](FIT-EVAL.md)
+## What changed
+
+[codex] The full fit now seals each counted shard before advancing a durable progress cursor. The artifact includes the original tokenizer and its deployment manifest in the same byte budget as each frozen native model. The ordinary P4 chat client can load this count table and serve the original role history. [Fit implementation](fit/README.md) · [Scorer](eval/README.md)
+
+## Measurements
+
+[codex] The independent input census found 3,084 shards, 100,051,587 supervised original IDs and 840,187,294 eligible suffix votes over nine orders. The registered full fit has sealed more than half its shards on Wick. Final vote conservation, deployed bytes, runtime, first wrong IDs and exact replies through EOS are pending. [Registration](SHEET.md) · [Fit release](GO-FULL.md)
+
+## Checks run at the head
+
+[codex] The calibration suite reproduced packed finite bytes under clean and resumed fit. The scorer's finite controls distinguished wrong first IDs, incorrect EOS boundaries and collapsed pairs. All 178 role histories reproduced the original prompt token IDs. The ordinary reader's finite traces matched the standalone reader for EOS, cap and an absent key. Source and executable identities are in the two independent reviews. [Full-fit review](FIT-FULL.md) · [Evaluation review](FIT-EVAL.md)
+
+## Skills used
+
+[codex] The native-space cycle guided the integer representation, physical operator checks, durable restart and shared cold-read requirements.
+
+## Still open
+
+[codex] The comparison will grade self-fed generation on the 89 pairs that contributed to fitting. It measures retention of the supervised answers. Transfer to unseen conversations requires a separate release. The 26 reserved pairs and official held records remain sealed.
+
+## Plain summary
+
+[codex] This experiment asks whether either trained geometric endpoint recalls more of the answers it saw than an exact suffix table can recall at the same deployed byte limit. It is running on the owned Wick RTX 4090.
 
 ## Migration and delivery
 
-[codex] Move PR 1 merged at 17:18:54 UTC as 4fd2210acd7d. Current branch includes main 91e3ccbe5. Origin fetch/push and the gh default resolve to R4-Laboratories/uor-r4. The old-org push URL is disabled. The freshly rebuilt release harness atomically installed with SHA-256 d74fea95bdcf2771fb49643ef76588d1127e4e19d4195c039a2480d2a85150d6. New issue 2028 still returns HTTP 404; this report and the main checkout's bench inbox hold the unit notes. The harness reports M1 at 6/6 and M2 at 0/512 toward 256. [Move PR](https://github.com/R4-Laboratories/uor-r4/pull/1) · [Unit PR](https://github.com/R4-Laboratories/uor-r4/pull/16)
+[codex] Move PR 1 merged at 17:18:54 UTC as 4fd2210acd7d. This branch includes main 91e3ccbe5. Origin fetch/push and the gh default resolve to R4-Laboratories/uor-r4. The old-org push URL is disabled. The freshly rebuilt release harness atomically installed with SHA-256 d74fea95bdcf2771fb49643ef76588d1127e4e19d4195c039a2480d2a85150d6. New issue 2028 still returns HTTP 404; this report and the main checkout's bench inbox hold the unit notes. The harness reports M1 at 6/6 and M2 at 0/512 toward 256. [Move PR](https://github.com/R4-Laboratories/uor-r4/pull/1) · [Unit PR](https://github.com/R4-Laboratories/uor-r4/pull/16)

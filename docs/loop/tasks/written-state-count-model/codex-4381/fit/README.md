@@ -50,3 +50,16 @@ contribute to fit cost. Only the table, tokenizer and manifest contribute to the
 30,535,687-byte deployment envelope. The merge log records all physically
 written intermediate cell bytes, including files the existing bounded merger
 reclaims after use. Unsealed private attempts are retained for diagnosis.
+
+For fresh-main verification, rebuild `uor-chat` with the existing
+`p4-only-client` feature and run `verify-client.sh` against the finite
+dialogue fixture and the qualified 4380 table reader. This checks emitted IDs,
+effective order, winner support, decoded text, all three stop reasons and
+hash-bound deployment refusals. It uses the fixture and a fresh output path.
+
+`verify-output.sh WICK_RUN_ROOT` reads the canonical full fit without writing
+to it. It checks the fit and shard seals, exact shard order, both input
+inventories, and the nine eligible-vote totals, then prints per-stage elapsed
+seconds, peak RSS, explicit device allocation and cell bytes. Shard times are
+the sums of each invocation's elapsed time. The wrapper's separate
+`full.time` records elapsed time for the whole run.
