@@ -12,7 +12,8 @@
   "tokenizer": {
     "path": "/mnt/plexpool/uor-r4-corpus/runs/20261128-codex-grounded-reset/inputs/tokenizer.json",
     "sha256": "a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377",
-    "bytes": 63
+    "bytes": 265393,
+    "resolved_path": "/mnt/plexpool/uor-r4-corpus/runs/20261127-codex-visible-answer/panel/inputs/tokenizer.json"
   },
   "ordinary_client_qualification": "unmeasured"
 }
