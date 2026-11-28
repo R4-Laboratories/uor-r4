@@ -24,6 +24,7 @@ jq -e --arg timer "$(digest "$timer")" --arg source "$(digest "$source_receipt")
 [[ -f $comparison/COMPLETE && $(digest "$comparison/members.sha256") == "$(jq -er .comparison_members_sha256 "$go")" ]]
 (cd "$source_root" && sha256sum --strict --status -c "$source_receipt")
 weights="$runs/20261128-codex-matched-human-weights"
+tape=$(realpath -e "$weights/zero/intake/train.jsonl")
 zero="$weights/zero/received/verified/matched-human-weights/train/steps/0089/model.uorbfy03"
 paired="$weights/paired/received/verified/matched-human-weights/train/steps/0089/model.uorbfy03"
 release="$run/full-fit/fit"
@@ -44,7 +45,7 @@ snapshot() {
 snapshot > "$out/concurrency.before.txt"
 date -u +%FT%TZ > "$out/started"
 TZ=UTC /usr/bin/time -v -o "$out/process.time" "$timer" "$out/GO.json" "$go_pin" \
-    "$weights/zero/intake/train.jsonl" "$comparison" "$zero" "$paired" "$release/table.bin" "$out/timing.json"
+    "$tape" "$comparison" "$zero" "$paired" "$release/table.bin" "$out/timing.json"
 snapshot > "$out/concurrency.after.txt"
 sha256sum "$out/"{GO.json,source.sha256,cpu.txt,affinity.txt,asset-bytes.tsv,concurrency.before.txt,concurrency.after.txt,started,process.time,timing.json} > "$out/members.sha256"
 sha256sum --strict --status -c "$out/members.sha256"

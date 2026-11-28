@@ -3,6 +3,6 @@
   "decision": "time-first-six-train-pairs",
   "comparison_members_sha256": "6ed3984661d9b8ddf56e2b75b44c10b8e048dff6fef06a0650cc7b43839f7088",
   "timer_sha256": "40bb88fb8446d25c5a7d0b02755470f2b3799b561b702c13b1a35149d3949e19",
-  "runner_sha256": "c9686b300b11d1c482de66727969bf7302a295c5aa26cf78e3f02cc13b4f361b",
-  "source_manifest_sha256": "a6aafe5874c2932bb37482df22424fa5ebb2bcc1ce24e5576130c7a5556060c8"
+  "runner_sha256": "20385688fbeab9d5d1595a3cd6fc09c4e2c5beb01952d553903e91b41efa8f73",
+  "source_manifest_sha256": "6baa2644ce74a2f0e667902de09fc26b4739b79edc8769006b425c59fd9d5ad6"
 }
