@@ -41,10 +41,25 @@ def shift($b; $t):
 | ($rows|group_by(.arm)|map({key:.[0].arm,value:{native_correct_stops:count(.condition=="stop" and $base[.id|tostring].exact),
      kept_native_correct_stops:count(.condition=="stop" and $base[.id|tostring].exact and .exact),
      shifts:(group_by(.condition)|map({key:.[0].condition,value:(map(shift($base[.id|tostring];.))|group_by(.)|map({key:.[0],value:length})|from_entries)})|from_entries)}})|from_entries) as $moves
+| ($p|map(select(.arm=="late-aligned"))|INDEX(.pair|tostring)) as $late
+| [$p[]|select(.arm=="early-aligned")|. as $e|$late[.pair|tostring] as $l|
+   {pair,source,family,order,early_both:$e.both_actions,late_both:$l.both_actions,
+    early_delta:$e.delta,late_delta:$l.delta,
+    stop_first_error_late_to_early:shift($l.stop;$e.stop),
+    continue_first_error_late_to_early:shift($l.continue;$e.continue)}] as $comp
 | {reserved: $a, first_error_vs_native:$moves,
    by_source:($p|group_by(.source)|map({key:(.[0].source|tostring),value:arms})|from_entries),
    by_order:($p|group_by(.order)|map({key:.[0].order,value:arms})|from_entries),
    by_family:($p|group_by(.family)|map({key:.[0].family,value:arms})|from_entries),
+   matched_timepoints:{both_strict:($comp|count(.early_both and .late_both)),
+    early_only:($comp|count(.early_both and (.late_both|not))),
+    late_only:($comp|count(.late_both and (.early_both|not))),
+    neither:($comp|count((.early_both or .late_both)|not)),
+    correctly_ordered_both:($comp|count(.early_delta>0 and .late_delta>0)),
+    correctly_ordered_early_only:($comp|count(.early_delta>0 and .late_delta<=0)),
+    correctly_ordered_late_only:($comp|count(.early_delta<=0 and .late_delta>0)),
+    stop_error_late_to_early:($comp|group_by(.stop_first_error_late_to_early)|map({key:.[0].stop_first_error_late_to_early,value:length})|from_entries),
+    continue_error_late_to_early:($comp|group_by(.continue_first_error_late_to_early)|map({key:.[0].continue_first_error_late_to_early,value:length})|from_entries)},
    prefill_minus_release_strict:($a["early-aligned"].action_both-$a["late-aligned"].action_both),
    qualified:(["early","late"]|map(. as $t|($t+"-aligned") as $x|{key:$t,value:(
       $a[$x].action_both==16 and $a[$x].action_both>$a[$t+"-exchanged"].action_both and

@@ -14,10 +14,11 @@ bash STAGE/build-wick.sh COORD/tail-build
 ```
 
 After the pre-run review and FIT, run the stages in order. The coordinator,
-case directory and client executable must be the frozen Wick paths. Build
-`COORD/verify-head` from the unit's `verify-head.rs` using the pinned portable
-release-head dependency and provide its source as `COORD/verify-head.rs`.
-The launcher checks both digests.
+case directory and client executable must be the frozen Wick paths. Copy the unit's standalone
+`verify-head.rs` to the fresh coordinator. On Wick, build it there with
+`rustc --edition=2021 -D warnings verify-head.rs -o verify-head` using the system
+compiler. It reads the fitted words without linking the production head crate.
+The launcher checks both source and binary digests.
 
 ```sh
 bash STAGE/run-wick.sh COORD CASES CASE_PIN train
