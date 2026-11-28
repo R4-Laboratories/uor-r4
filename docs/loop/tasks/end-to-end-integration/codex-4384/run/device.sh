@@ -33,6 +33,8 @@ awk -F, -v id="$uuid" 'NF!=6 || $1 !~ /RTX 4090/ || $3+0!=8.9 || $4+0>32 || $5+0
 export CUDA_VISIBLE_DEVICES="$uuid" CUDA_DISABLE_PTX_JIT=1
 images=("$inputs/stock.cubin" "$stock" "$inputs/rank.cubin" "$rank")
 "$inputs/source-rank" finite "${images[@]}" > finite.json 2> finite.log
+jq -e '.planted_windows==18 and .exact_candidate_distances==90 and .original_position_checks==15 and
+  .distinct_gate_windows==3' finite.json >/dev/null
 for arm in frozen aligned exchanged; do
     /usr/bin/time -f 'elapsed_s=%e\npeak_host_kib=%M' -o "$arm.time" "$inputs/source-rank" score "${images[@]}" \
       "$inputs/physical.jsonl" "$capture" "$inputs/fit.json" "$manifest" "$arm" > "$arm.jsonl" 2> "$arm.log"
