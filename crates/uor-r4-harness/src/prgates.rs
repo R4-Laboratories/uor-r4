@@ -1379,6 +1379,21 @@ mod body_gate_tests {
         assert_eq!(p.len(), 1, "{p:?}");
     }
 
+    /// **A date is not a citation.** The check takes `#<n>` only. While the milestones were
+    /// #2029-#2036 a bare number was accepted as well, but a bare 25 (M1 since 28 Nov 2026) is in
+    /// every file that carries a date like 2026-10-25.
+    #[test]
+    fn a_date_holding_the_issue_number_does_not_satisfy_the_current_state_check() {
+        let body = "Line: exact addressed memory | count 0/3 | headline 37/232 -> 37/232\nDecision: KEEP\nAdded a newest-first entry to docs/integration/current-state.md\nReferences #25\n";
+        let dated = current_state_entry(
+            &fields(body),
+            Some("2026-10-25: an entry about something else"),
+        );
+        assert_eq!(dated.len(), 1, "a bare 25 in a date is not #25: {dated:?}");
+        let cited = current_state_entry(&fields(body), Some("2026-11-28: M1 #25 is closed"));
+        assert!(cited.is_empty(), "{cited:?}");
+    }
+
     #[test]
     fn the_three_current_state_branches() {
         // A claimed entry the file does not mention.
