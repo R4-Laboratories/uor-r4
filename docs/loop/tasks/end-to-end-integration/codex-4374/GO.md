@@ -1,0 +1,5 @@
+# Wick launch decision
+
+[codex] The 4372 experiment left instruction-conditioned release unresolved. The amended sheet and independent FIT fix the two frozen step-89 model hashes, exact inputs and decision criteria. Independent reconstruction verified the 16 entire target replies and eight paired CUDA prefixes. I checked the staged run script, compiled grader, summary, and source identities and the available Wick sm_89 card. Run the two frozen endpoints under the script's exclusive lock, verified finite/historical controls and case-manifest pin. Cap the physical release at one election and ordinary serving at 48 tokens. A failed check invalidates the affected comparison. The run incurs zero rental spend. The 26 human held pairs stay sealed.
+
+[codex] Wick driver SHA-256 a75a1d340b6be7f93e4ece2e6e92f86f9c47bbd2846361f231827bbb404a1cf4; grader executable 6e0427faeb6831cbb5f1e0b07538c64d78c7ac561d51054124687c7e8b5b13d2; summary fa1cd45a3a08a82f8f0d64621b71516485707eb0a16b281c58e1cb0265583709; panel b1ab9897266b001b1c0b4cb558069f10031ca681da000c90171e77ff345bf041.
