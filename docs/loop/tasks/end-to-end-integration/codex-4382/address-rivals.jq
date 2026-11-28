@@ -14,13 +14,16 @@ def compare($a; $b; $g):
             .first_user_sha256==$a.turns[0].content_sha256; "input identity")
   | checked(.true.raw_bytes==[$g.source_original_bytes.start,$g.source_original_bytes.end]; "source bytes")
   | checked((.true.route=="direct")==($g.class=="direct"); "independent direct classification")
-  | if .true.route!="direct" then {route:.true.route}
+  | .passage_bytes as [$lo,$hi]
+  | checked(.true.raw_bytes[0] >= $lo and .true.raw_bytes[1] <= $hi; "annotation outside passage")
+  | ([$a.turns[0].occurrences[] | select(.original_bytes.start < $hi and .original_bytes.end > $lo
+      and .original_bytes.start < .original_bytes.end)] | length) as $passage_ids
+  | (if .true.route!="direct" then {route:.true.route}
     else .true.source_range as [$start,$end] | .true.emitted_ids as $gold
+    | checked($g.direct_copy_tokens=={start:$start,end:$end}; "historical source address")
     | checked(.expected==($gold+[1]) and ($end-$start)==($gold|length); "writer IDs/EOS")
     | ($a.turns[0].occurrences | map(select(.absolute >= $start and .absolute < $end) | .id)) as $at_gold
     | checked($at_gold==$gold; "target address rejoin")
-    | [.passage_bytes[]] as [$lo,$hi]
-    | checked(.true.raw_bytes[0] >= $lo and .true.raw_bytes[1] <= $hi; "annotation outside passage")
     | [ $a.turns[] as $t | ($t.occurrences|map(.id)) as $ids
         | $t.occurrences | to_entries[] | . as $r
         | select($r.value.absolute!=$start and $r.value.id==$gold[0])
@@ -33,12 +36,13 @@ def compare($a; $b; $g):
        rivals:($rivals|length),in_passage:([$rivals[]|select(.in_passage)]|length),
        elsewhere_in_first_turn:([$rivals[]|select(.turn==0 and (.in_passage|not))]|length),
        max_shared:([$rivals[].length]|max // 0)}
-    end;
+    end) + {passage_ids:$passage_ids};
 
 checked(($candidates|length)==178 and ($cases|length)==178 and ($grades|length)==178; "row count")
 | [range(0;178) as $n | compare($candidates[$n];$cases[$n];$grades[$n])] as $joined
 | [$joined[]|select(.route=="direct")] as $d
 | {rows:($joined|length),routes:($joined|summary(.route)),direct:($d|length),
+   occurrences_touching_annotated_passages:([$joined[].passage_ids]|add),
    direct_full_copy_in_window:([$d[]|select(.whole_direct_window)]|length),
    direct_rival_occurrences:([$d[].rivals]|add),
    direct_rivals_touching_passage_bytes:([$d[].in_passage]|add),

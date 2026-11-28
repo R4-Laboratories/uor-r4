@@ -16,6 +16,7 @@
 |---|---:|
 | All content occurrences across roles | 164,572 |
 | Occurrences in the passage-bearing user turn | 145,975, or 643–974 per row |
+| Of these, occurrences touching the annotated passage bytes | 108,653 |
 | Whole annotated byte spans covered in that turn | 178/178 |
 | Directly emittable reference ID sequences | 161/178, including both sides of 73/89 pairs |
 | Re-encoding required / historical writer abstained at a subtoken cut | 16 / 1 |
@@ -29,7 +30,7 @@
 
 ## Checks run at the head
 
-[codex] All 178 candidate prefixes reproduced the released ordinary inputs. Four finite Rust tests passed on Wick. The separate executable refused a rehashed inventory with a wrong, same-ID address, one with a changed role, an altered question, and a corrupt reference prefix. The independent address join refused a planted one-count error. Its aggregate reproduced from two separate intake stages. No model or GPU ran. All raw messages and per-row targets stay on Wick. [Control results](evidence/source-address-corruption.tsv) · [Source file pins](evidence/source-address-sources.sha256) · [Independent replay](check-address-rivals.sh)
+[codex] All 178 candidate prefixes reproduced the released ordinary inputs. Four finite Rust tests passed on Wick. The separate executable refused a rehashed inventory with a wrong, same-ID address, one with a changed role, an altered question, and a corrupt reference prefix. The first relative-path replay lost the summary program after changing directories and produced an incomplete run. The corrected launcher passed from the same invocation. The first independent join checked the tokens at the historical address. Review found that it also needed to compare the actual coordinates with the new grade. The corrected join refused a moved historical range with identical full-answer IDs and a planted one-count error. [Join controls](evidence/address-controls.tsv) Its aggregate reproduced from two separate intake stages. No model or GPU ran. Raw messages and per-row grades are private. The compact Wick archive was downloaded again at its immutable private store revision and every member verified. [Restore the measurements](RESTORE.md) [Control results](evidence/source-address-corruption.tsv) · [Source file pins](evidence/source-address-sources.sha256) · [Independent replay](check-address-rivals.sh)
 
 ## Skills used
 

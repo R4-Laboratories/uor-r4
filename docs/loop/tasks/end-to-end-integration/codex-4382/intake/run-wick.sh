@@ -2,6 +2,7 @@
 set -euo pipefail
 umask 077
 [[ $(hostname -s) == wick && $# == 2 ]] || { echo 'usage: run-wick.sh BUILT_INTAKE FRESH_WICK_RUN' >&2; exit 64; }
+unit=$(cd "$(dirname "$0")" && pwd)
 binary=$(realpath -e "$1")
 dest=$(realpath -m "$2")
 runs=/mnt/plexpool/uor-r4-corpus/runs
@@ -34,7 +35,7 @@ mkdir grading
 candidate_pin=$(awk '$2=="candidates.jsonl"{print $1}' INPUT-ONLY.sha256)
 "$binary" grade "$tokenizer" input-only candidates.jsonl "$candidate_pin" \
   "$weights/train.jsonl" "$weights/role-and-source.jsonl" grading/rows.jsonl
-jq -se -f "$(dirname "$(realpath "$0")")/summary.jq" grading/rows.jsonl > grading/summary.json
+jq -se -f "$unit/summary.jq" grading/rows.jsonl > grading/summary.json
 (cd grading && sha256sum rows.jsonl summary.json > members.sha256)
 sha256sum --strict --status -c INPUT-ONLY.sha256
 date -u +%FT%TZ > COMPLETE

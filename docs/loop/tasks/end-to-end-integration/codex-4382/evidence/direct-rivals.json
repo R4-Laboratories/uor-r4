@@ -6,6 +6,7 @@
     "whole_token_emission": 16
   },
   "direct": 161,
+  "occurrences_touching_annotated_passages": 108653,
   "direct_full_copy_in_window": 2,
   "direct_rival_occurrences": 826,
   "direct_rivals_touching_passage_bytes": 554,
