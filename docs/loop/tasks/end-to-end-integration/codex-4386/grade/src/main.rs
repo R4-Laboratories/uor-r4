@@ -329,6 +329,15 @@ struct Grade {
     terminal_repeat_period: Option<usize>,
     exact_ids_eos: bool,
     exact_bytes_eos: bool,
+    trimmed_bytes_eos: bool,
+}
+
+fn byte_matches(stop: Stop, actual: &[u8], expected: &[u8]) -> (bool, bool) {
+    let eos = stop == Stop::Eos;
+    (
+        eos && actual == expected,
+        eos && actual.trim_ascii() == expected.trim_ascii(),
+    )
 }
 
 fn grade(
@@ -348,6 +357,7 @@ fn grade(
     let gold_bytes = tokenizer.decode_bytes(gold);
     let gold_id = first_content(tokenizer, gold);
     let wrong = mismatch(ids, &article.expected);
+    let (exact_bytes_eos, trimmed_bytes_eos) = byte_matches(stop, &bytes, &gold_bytes);
     Ok(Grade {
         first_emitted_id: ids.first() == article.expected.first(),
         first_content_id: gold_id.is_some() && gold_id == first_content(tokenizer, content),
@@ -360,7 +370,8 @@ fn grade(
         premature_eos: stop == Stop::Eos && content.len() < gold.len(),
         terminal_repeat_period: tail_period(content),
         exact_ids_eos: stop == Stop::Eos && ids == article.expected,
-        exact_bytes_eos: stop == Stop::Eos && bytes.trim_ascii() == gold_bytes.trim_ascii(),
+        exact_bytes_eos,
+        trimmed_bytes_eos,
     })
 }
 
@@ -377,6 +388,7 @@ struct Totals {
     terminal_repeat: usize,
     exact_ids_eos: usize,
     exact_bytes_eos: usize,
+    trimmed_bytes_eos: usize,
     both_switch: usize,
 }
 
@@ -395,6 +407,7 @@ impl Totals {
         self.terminal_repeat += usize::from(grade.terminal_repeat_period.is_some());
         self.exact_ids_eos += usize::from(grade.exact_ids_eos);
         self.exact_bytes_eos += usize::from(grade.exact_bytes_eos);
+        self.trimmed_bytes_eos += usize::from(grade.trimmed_bytes_eos);
     }
 }
 
@@ -618,6 +631,16 @@ mod tests {
         assert_eq!(mismatch(&[8, 9], &[8, 9, EOS]), Some(2));
         assert_eq!(mismatch(&[8, 9, EOS], &[8, 9, EOS]), None);
         Ok(())
+    }
+
+    #[test]
+    fn exact_bytes_preserve_whitespace_and_require_eos() {
+        assert_eq!(byte_matches(Stop::Eos, b"green", b" green"), (false, true));
+        assert_eq!(byte_matches(Stop::Eos, b" green", b" green"), (true, true));
+        assert_eq!(
+            byte_matches(Stop::Cap, b" green", b" green"),
+            (false, false)
+        );
     }
 
     #[test]
