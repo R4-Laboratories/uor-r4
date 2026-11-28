@@ -33,7 +33,7 @@ bash run-replay-wick.sh TABLE.bin CAP EOS_ID PROMPT_IDS_CSV
 ```
 
 Use an empty quoted string for an empty prompt. The harness accepts a table up
-to 16 MiB and a cap up to 4096 steps. Each replay acquires the same exclusive
+to 32 MiB and a cap up to 4096 steps. Each replay acquires the same exclusive
 Wick lease with the same idle checks. Standard output is the Rust reader's
 trace format and standard error contains the preflight receipt.
 
