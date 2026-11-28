@@ -12,8 +12,8 @@ script=$(realpath -e "$0")
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 [[ "$expected" =~ ^[a-f0-9]{64}$ && "$uuid" == GPU-* ]]
 [[ $(sha "$release") == "$expected" ]]
-jq -e --arg script "$(sha "$script")" --arg manifest "$(sha "$inputs/members.sha256")" '
-  .unit==4383 and .decision=="capture-fit-only" and .lab=="codex" and
+jq -e --arg uuid "$uuid" --arg script "$(sha "$script")" --arg manifest "$(sha "$inputs/members.sha256")" '
+  .gpu_uuid==$uuid and .unit==4383 and .decision=="capture-fit-only" and .lab=="codex" and
   .script_sha256==$script and .bundle_members_sha256==$manifest and
   (.fit_review_sha256|test("^[a-f0-9]{64}$")) and (.sheet_sha256|test("^[a-f0-9]{64}$"))
 ' "$release" >/dev/null
