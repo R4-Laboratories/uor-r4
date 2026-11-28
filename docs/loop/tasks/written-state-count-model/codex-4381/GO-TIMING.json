@@ -1,7 +1,5 @@
 {
   "schema": "uor-r4.4381-timing-release/1",
-  "unit": 4381,
-  "lab": "codex",
   "decision": "time-first-six-train-pairs",
   "comparison_members_sha256": "6ed3984661d9b8ddf56e2b75b44c10b8e048dff6fef06a0650cc7b43839f7088",
   "timer_sha256": "40bb88fb8446d25c5a7d0b02755470f2b3799b561b702c13b1a35149d3949e19",
