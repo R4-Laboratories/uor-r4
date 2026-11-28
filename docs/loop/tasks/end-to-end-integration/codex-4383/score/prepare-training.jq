@@ -22,8 +22,8 @@ check(($pairs|length)>0 and ($pairs|unique_key(.pair_id)) and ($inputs|unique_ke
               and matches_span($x[$a];$sb) and matches_span($x[$b];$sa);
               "partner address does not identify partner's exact reference IDs on both prompts")
       | .used[$a]=true | .used[$b]=true
-      | .chosen += [{pair_id:$p.pair_id,component:$p.component,case_ids:[$a,$b],
-          starts:[$sa.copy_tokens.start,$sb.copy_tokens.start],
-          first_ids:[$sa.first_id,$sb.first_id]}]
+      | .chosen += [{pair_id:$p.pair_id,
+          a:{case_id:$a,source:{prefix_index:$sa.copy_tokens.start,token_id:$sa.first_id}},
+          b:{case_id:$b,source:{prefix_index:$sb.copy_tokens.start,token_id:$sb.first_id}}}]
       end)
-| .chosen
+| .chosen[]
