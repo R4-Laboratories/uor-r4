@@ -31,6 +31,8 @@
 
 [codex] Six Rust tests passed. Independent fixtures verified mask holes, boundary resets, high original IDs, tie-breaking, distinct order-64 keys with a common 63-token suffix, exact backoff, pruning and deterministic readback after cold start. CPU and CUDA consumed identical packed bytes for all fifteen positive endpoint traces. Corruptions produced no partial output traces. Both kernels were built with nvcc for physical sm89 and executed under Wick's exclusive lease. The lease wrapper rejects a failed compute-process query, active compute processes, or memory use over 32 MiB. The input shape tool opened only pinned schedule, mask and extent metadata. The owned GPU incurred zero rental charges. [Independent oracle](oracle/README.md) · [Reproduction](qualify-wick.sh) · [Archive and restore](RESTORE.md)
 
+[codex] The local PR gate initially rejected the ORDER metadata and interpreted an integer tuple-field access as a decimal literal. We named the field, corrected the metadata, and repeated the full physical suite from a fresh build. All 88 compared fixture, pair, replay and aggregate files matched byte for byte. Both builds have independently restored immutable packets. [Repeat custody](evidence/confirmation.json)
+
 ## Skills used
 
 [codex] The native-space-cycle skill guided the lossless integer serialization, original-ID identity, and trace-level cold Rust and CUDA checks.

@@ -2,6 +2,8 @@
 
 [codex] Both independent Wick ZFS readback and a forced download from the pinned private dataset verified all 128 source, build, fixture, grade and artifact files. The packet contains the synthetic original IDs and both device executables. Historical input custody stays in the [original exposure record](../../end-to-end-integration/codex-4371/evidence/count-exposure.json). The packet retains only derived extent metadata for the real TRAIN size calculation.
 
+[codex] The [confirmation receipt](evidence/confirmation.json) identifies the repeat after naming the integer support field for the static gate. Its source tree and 88 compared outputs reproduce the same experiment. Use either receipt in the commands below.
+
 From a new private directory, set `receipt` to the absolute filename of the [restore receipt](evidence/restore.json). Requires jq, GNU coreutils and tar, zstd and the authenticated Hugging Face CLI.
 
 ```bash
