@@ -1,7 +1,6 @@
 # Order: Gate 1 `UORBFY04` `ReGLU` Bilinear FFN, `8`-Head PKM, Untied Dual-Head, Carry-Preserving `seq_len=512` & `D=512 L=10` vs `D=1024 L=6` (`antigravity-7`)
 
-- **Lab:** `antigravity`
-- **Item:** [end-to-end-integration](../../../../roadmap/items/end-to-end-integration.md) (References `#4064`, `#2030`)
+Lab: antigravity. Item: [End-to-end integration](../../../../roadmap/items/end-to-end-integration.md). References #4064 and #2030.
 - **Prior unit:** `antigravity-6` (PR `#4365`, `9e36f3eb8`) classified `LOSS_OR_HORIZON_PROGRESS_BELOW_BAR` (Rule (d)): locked `HB k=64`, falsified `Entmax15`, hit `1,436 tok/s` M1 (`13.73 MB`), `2.2225` (Ep 2) / `2.2539` (Ep 3 SFT) `chat-v0-p2`, `2.5086` `E1_all`, `shuf_delta = +11,162`. X-ray + `codex-4360`/`4363` isolated trunk starvation (`539K` trunk vs `61%` 1-head PKM), tied input/output conflict, single-head coarse/fine contention, and zero-carry `seq_len=256` on `100M` repeated tokens.
 - **Charter:** `CHARTER.md` §3.1–§3.7 & D85: 100% pure integer (`i16` Q15, `0` float, `0` squashing/`exp`/`log`, `0` dense matmul/GEMM/MMA, `0` CUDA hardware `/`/`%`, `#![forbid(unsafe_code)]`, `0` steady-state M1 allocs, `0`-diff CUDA=CPU=M1=WASM32, sealed `dev-test.*` NEVER opened).
 
