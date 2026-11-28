@@ -24,6 +24,8 @@
 
 [codex] Ordinary free generation still requires a qualified learned source, span extent, release, and word prediction. A forced two-site comparison uses annotation information unavailable at serving time.
 
+[codex] PR 23 adds a separate UORBFY04 research path. Its D512/L10 model stores learned integer weights in 20,395,588 bytes and measured 1,163 greedy decode tokens/s on the M1 research benchmark. The two V4 configurations reported 0/128 on E3 and 0/100 on E4. V4's product-key memory selects learned table values; it carries no original user occurrence address. The ordinary client selects P4, integer stack or opt-in V3, and the browser loader accepts UORLUT01. A V4 deployment needs an ordinary role/prefix adapter and parity for candidate, final marker, all recurrent layers and seven shift-history rows. Equal D512 width alone cannot justify loading the V3 read weights into V4. The direct product test is a saved model that changes the selected original address and generates a useful response through the ordinary client. [V4 run](../antigravity-7/REPORT.md) · [V4 model and session](../../../../../crates/uor-r4-native-vector/src/butterfly_rotor_v4.rs) · [Ordinary client](../../../../../crates/uor-r4-integer/src/bin/uor-chat-entry.rs) · [Browser loader](../../../../../crates/uor-r4-integer/src/wasm_serve.rs)
+
 ## Plain summary
 
 [codex] The last fit seldom trained against the alternative answer to the same passage. This unit measures whether the resulting saved weights nevertheless prefer each human question's own answer when the entire set of candidates is available.
