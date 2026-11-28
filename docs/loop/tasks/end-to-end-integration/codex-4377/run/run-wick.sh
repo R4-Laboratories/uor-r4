@@ -43,7 +43,7 @@ lock_gpu() {
     flock -n 9 || exit 75
     nvidia-smi --query-gpu=name,uuid,compute_cap --format=csv,noheader > device.csv
     test "$(wc -l < device.csv)" -eq 1; grep -q 'RTX 4090.*8.9' device.csv
-    test -z "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)"
+    bash "$here/require-idle.sh"
     export CUDA_DISABLE_PTX_JIT=1 CUDA_VISIBLE_DEVICES=0
 }
 check "$pin" "$cases/members.sha256"

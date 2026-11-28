@@ -18,7 +18,8 @@ f07cf159fd0bdcea78ec87402618cad271ee5093167a5ccc08ebbeb99db9f720  run/serve.sh
 1748e0d6bfb48964ff1d62a437ec18013ae54b9297110ecc872518a6e4a3aa9d  tail/build-wick.sh
 PINS
 )
-cp "$prior"/run/{capture.sh,features.sh,features.jq,serve.sh,build-grader.sh} "$prior"/tail/build-wick.sh "$out/"
-cp "$here"/{run-wick.sh,metrics.jq} "$out/"
+cp "$prior"/run/{features.sh,features.jq,serve.sh,build-grader.sh} "$prior"/tail/build-wick.sh "$out/"
+cp "$here"/{run-wick.sh,metrics.jq,require-idle.sh,test-idle.sh} "$out/"
 patch -s -o "$out/grade.rs" "$prior/run/grade.rs" < "$here/grade.patch"
 patch -s -o "$out/replay.rs" "$prior/tail/replay.rs" < "$here/replay.patch"
+patch -s -o "$out/capture.sh" "$prior/run/capture.sh" < "$here/capture.patch"
