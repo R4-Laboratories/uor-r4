@@ -40,7 +40,9 @@ train_image=$(sha "$inputs/train.cubin")
 "$reader" image >image.json
 jq -e --arg image "$train_image" 'length==4 and .[2]==$image' image.json >/dev/null
 "$reader" finite-partner > partner-finite.json
-jq -e 'type=="object" and length>0' partner-finite.json >/dev/null
+jq -e --arg image "$train_image" '.schema=="uor-r4.v3-occurrence-partner-finite/1" and .native_device_image_sha256[2]==$image and
+    (.directions|length)==2 and .invalid_ordinal_refusals==12 and .wrong_source_refusals==6 and
+    all(.directions[]; .credit_shifts==[0,4] and .stock_rival_pick!=.rival_pick and .target_pick!=.rival_pick and .gate_sha256!=.reduced_third_gate_sha256)' partner-finite.json >/dev/null
 images=("$inputs/stock.cubin" "$stock" "$inputs/rank.cubin" "$rank")
 "$ranks" finite "${images[@]}" > rank-finite.json
 jq -e '.planted_windows==18 and .exact_candidate_distances==90 and .original_position_checks==15 and .distinct_gate_windows==3' rank-finite.json >/dev/null
