@@ -26,6 +26,10 @@ def endpoint:
     supplied_vs_stock: ($supplied|map(. as $s | $baseline[.id|tostring] as $b |
       if .exact_through_eos then "became_exact" elif .first_wrong_index > $b.first_wrong_index then "later"
       elif .first_wrong_index < $b.first_wrong_index then "earlier" else "same" end)|tally),
+    last_source_byte_period: ($supplied|map(select(.source_copy_count>0))|group_by(.source_ends_in_period)|
+      map({period:.[0].source_ends_in_period,rows:length,eos:map(select(.release_id==1))|length})),
+    most_frequent_terminal_ids: ($supplied|map(select(.source_copy_count>0))|group_by(.source_last_id)|
+      map({id:.[0].source_last_id,rows:length,eos:map(select(.release_id==1))|length})|sort_by([-.rows,.id])|.[:8]),
     supplied_examples: ([$supplied[] | select(.id==1 or .id==6 or .id==137 or .id==154 or
       (.first_wrong_index!=null and .source_copy_count>0)) |
       {id,pair,side,source_range:.actual_source_range,copied:.source_copy_count,stock_first_wrong:$baseline[.id|tostring].first_wrong_index,
@@ -33,4 +37,13 @@ def endpoint:
       | group_by(if (.first_wrong!=null and .copied>0) then "bad_release" else "example" end) | map(.[:4])|add)
   };
 if length != 1788 or any(.[]; (.errors|length)>0) then error("incomplete or invalid ordinary grade") else
- group_by(.endpoint)|map({key:.[0].endpoint,value:endpoint})|from_entries end
+ . as $rows |
+ (group_by(.endpoint)|map({key:.[0].endpoint,value:endpoint})|from_entries) +
+ {same_supplied_rows:(
+   $rows | map(select(.condition=="true")) | group_by(.id) |
+   map(if length!=2 or ([.[].endpoint]|sort)!=["paired","zero"] then error("bad endpoint join") else
+     (INDEX(.endpoint)) as $e |
+     if $e.zero.exact_through_eos and $e.paired.exact_through_eos then "both_exact"
+     elif $e.zero.exact_through_eos then "zero_only" elif $e.paired.exact_through_eos then "paired_only"
+     else "neither" end end) | tally
+ )} end
