@@ -43,7 +43,7 @@ jq -e --arg cap "$capsha" --arg labels "$schedule" --arg trace "$(sha fitted/fit
     .capture_sha256==$cap and .label_sha256==$labels and .fit_trace_sha256==$trace and
     .pairs==123 and .updates_per_arm==492 and .head_bytes==12297 and .passes==2' fitted/fit.json >/dev/null
 for arm in frozen aligned exchanged; do
-    /usr/bin/time -f 'elapsed_s=%e\npeak_host_kib=%M' -o "$arm.time" "$reader" score "$capture" "$capsha" fitted/fit.json "$(sha fitted/fit.json)" "$arm" > "$arm.jsonl"
+    /usr/bin/time -f 'elapsed_s=%e\npeak_host_kib=%M' -o "$arm.time" "$reader" score "$capture" "$capsha" fitted/fit.json "$(sha fitted/fit.json)" "$arm" > "$arm.jsonl" 2> "$arm.timings.jsonl"
     [[ $(wc -l < "$arm.jsonl") == 287 ]]
 done
 find . -type f -print0 | sort -z | xargs -0 sha256sum > "$out.tmp.sha256"
