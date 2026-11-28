@@ -27,12 +27,19 @@ cat > bin/hostname <<'HOST'
 #!/usr/bin/env bash
 echo capture-fixture
 HOST
-chmod +x bin/nvidia-smi bin/hostname
-export PATH="$scratch/bin:$PATH" CAPTURE_FINITE_PROBES="$scratch/probes"
+export CAPTURE_REALPATH
+CAPTURE_REALPATH=$(command -v realpath)
+cat > bin/realpath <<'RESOLVE'
+#!/usr/bin/env bash
+if [[ $1 == -m ]]; then printf '%s\n' "$2" >> "$CAPTURE_FINITE_RESOLVES"; fi
+exec "$CAPTURE_REALPATH" "$@"
+RESOLVE
+chmod +x bin/nvidia-smi bin/hostname bin/realpath
+export PATH="$scratch/bin:$PATH" CAPTURE_FINITE_PROBES="$scratch/probes" CAPTURE_FINITE_RESOLVES="$scratch/resolves"
 if bash "$launcher" inputs GO.json "$(sha GO.json)" "$other" wrong; then exit 1; fi
-[[ ! -e wrong && ! -e probes ]]
+[[ ! -e wrong && ! -e probes && ! -e resolves ]]
 status=0
 bash "$launcher" inputs GO.json "$(sha GO.json)" "$approved" matched || status=$?
-[[ $status == 89 && -s probes ]]
+[[ $status == 89 && -s probes && $(cat resolves) == matched ]]
 grep -F -- "-i $approved " probes >/dev/null
 echo 'wrong UUID refused before output and device access; released UUID reached the finite probe'

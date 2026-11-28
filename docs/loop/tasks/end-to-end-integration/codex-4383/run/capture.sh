@@ -7,7 +7,6 @@ inputs=$(realpath -e "$1")
 release=$(realpath -e "$2")
 expected=$3
 uuid=$4
-out=$(realpath -m "$5")
 script=$(realpath -e "$0")
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 [[ "$expected" =~ ^[a-f0-9]{64}$ && "$uuid" == GPU-* ]]
@@ -20,6 +19,7 @@ jq -e --arg uuid "$uuid" --arg script "$(sha "$script")" --arg manifest "$(sha "
 (cd "$inputs" && sha256sum --strict --status -c members.sha256)
 [[ $(sha "$inputs/SHEET.md") == "$(jq -r .sheet_sha256 "$release")" ]]
 [[ $(sha "$inputs/FIT.md") == "$(jq -r .fit_review_sha256 "$release")" ]]
+out=$(realpath -m "$5")
 mkdir "$out"
 cd "$out"
 cp "$release" GO.json
