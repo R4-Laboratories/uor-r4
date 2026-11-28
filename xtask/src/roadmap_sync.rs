@@ -36,7 +36,7 @@ use serde_json::Value;
 
 use crate::roadmap::{self, Item, AREAS};
 
-const DEFAULT_REPO: &str = "UOR-Foundation/uor-r4";
+const DEFAULT_REPO: &str = crate::github::GITHUB_REPO;
 const ITEMS_DIR: &str = "docs/roadmap/items";
 const ITEM_LABEL: &str = "roadmap:item";
 const CHILDREN_START: &str = "<!-- roadmap:children:start -->";
