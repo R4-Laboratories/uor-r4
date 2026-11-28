@@ -267,7 +267,8 @@ impl<'a> Table<'a> {
                         return Err(invalid("unsorted or duplicate table key"));
                     }
                 }
-                if winner(record, order).1 == 0 {
+                let (_, support) = winner(record, order);
+                if support == 0 {
                     return Err(invalid("zero winner count"));
                 }
                 previous = Some(key);
