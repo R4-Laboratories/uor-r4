@@ -2,12 +2,31 @@
 # Join verified predictions to the original released prefixes only after serving has finished.
 set -euo pipefail
 umask 077
-[[ $# == 5 ]] || { echo 'usage: attribute.sh TRAIN.jsonl SUFFIX-ROWS.jsonl FULL-FIT-DIR RETENTION-ELF NEW-DIR' >&2; exit 64; }
+[[ $# == 7 ]] || { echo 'usage: attribute.sh TRAIN.jsonl SUFFIX-ROWS.jsonl FULL-FIT-DIR RETENTION-ELF FIT-MEMBERS-SHA SCORE-MEMBERS-SHA NEW-DIR' >&2; exit 64; }
 tape=$(realpath -e "$1")
 rows=$(realpath -e "$2")
 fit=$(realpath -e "$3")
 reader=$(realpath -e "$4")
-out=$(realpath -m "$5")
+fit_pin=$5
+score_pin=$6
+out=$(realpath -m "$7")
+eval_dir=$(realpath -e "$(dirname "$rows")/../..")
+[[ "$rows" == "$eval_dir/score/suffix/rows.jsonl" ]]
+[[ -f "$eval_dir/COMPLETE" && "$fit_pin" =~ ^[0-9a-f]{64}$ && "$score_pin" =~ ^[0-9a-f]{64}$ ]]
+# Each outer digest comes from a successfully completed stage observed by the caller.
+verify_members() {
+    local dir=$1 digest=$2 member line
+    shift 2
+    (cd "$dir"
+     printf '%s  members.sha256\n' "$digest" | sha256sum --strict --status -c -
+     for member in "$@"; do
+         line=$(awk -v name="./$member" '$2==name {print; found++} END {if (found!=1) exit 1}' members.sha256)
+         printf '%s\n' "$line" | sha256sum --strict --status -c -
+     done)
+}
+cmp "$fit/SEALED" <(printf '%s\n' "$fit_pin")
+verify_members "$fit" "$fit_pin" global.cells global.mass
+verify_members "$eval_dir" "$score_pin" score/suffix/rows.jsonl
 mkdir "$out"
 cd "$out"
 echo "04bd9afa81b3add647bfcd7d3db38ddfea4c5f5b404f74dd31aa7a1e09158072  $tape" | sha256sum --strict --status -c -
