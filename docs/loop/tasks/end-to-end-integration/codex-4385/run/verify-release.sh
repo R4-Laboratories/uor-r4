@@ -30,6 +30,17 @@ RESOLVE
 cat > bin/nvidia-smi <<'PROBE'
 #!/usr/bin/env bash
 echo "$*" >> "$RANK_PROBES"
+case "$*" in
+    *--query-gpu=*)
+        if [[ ${PROCESS_STATE:-} ]]; then
+            echo "NVIDIA GeForce RTX 4090, $2, 8.9, 1, 24564, 580.95.05"
+            exit 0
+        fi
+        ;;
+    *--query-compute-apps=*)
+        if [[ ${PROCESS_STATE:-} == occupied ]]; then echo 4242; exit 0; fi
+        ;;
+esac
 exit 89
 PROBE
 chmod +x bin/*
@@ -41,3 +52,13 @@ bash "$runner" "$inputs" GO.json "$(sha GO.json)" "$authorized" matched || rc=$?
 [[ $rc == 89 && $(cat resolves) == matched && $(wc -l < probes) -eq 1 ]]
 grep -F -- "-i $authorized " probes > /dev/null
 echo 'wrong UUID refused before destination or device access; correct UUID reached the single stub probe'
+
+for state in failed occupied; do
+    export PROCESS_STATE=$state
+    rc=0
+    bash "$runner" "$inputs" GO.json "$(sha GO.json)" "$authorized" "$state" || rc=$?
+    if [[ $state == failed ]]; then [[ $rc == 89 ]]; else [[ $rc == 1 ]]; fi
+    [[ ! -e "$state/image.json" && ! -e "$state/partner-finite.json" ]]
+done
+[[ $(wc -l < probes) -eq 5 ]]
+echo 'failed and occupied process queries refused before the reader or CUDA was opened'

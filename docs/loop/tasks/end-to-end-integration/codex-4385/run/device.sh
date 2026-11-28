@@ -32,7 +32,8 @@ cd "$out"
 cp "$go" GO.json
 nvidia-smi -i "$uuid" --query-gpu=name,uuid,compute_cap,memory.used,memory.total,driver_version --format=csv,noheader,nounits > device.csv
 awk -F, -v id="$uuid" 'NF!=6 || $1 !~ /RTX 4090/ || $3+0!=8.9 || $4+0>32 || $5+0<20000 {exit 1} {gsub(/^ +| +$/,"",$2); if($2!=id) exit 1} END{if(NR!=1) exit 1}' device.csv
-[[ -z $(nvidia-smi -i "$uuid" --query-compute-apps=pid --format=csv,noheader) ]]
+processes=$(nvidia-smi -i "$uuid" --query-compute-apps=pid --format=csv,noheader)
+[[ -z "$processes" ]]
 export CUDA_VISIBLE_DEVICES="$uuid" CUDA_DISABLE_PTX_JIT=1
 reader="$inputs/v3-occurrence-read"
 ranks="$inputs/source-rank"
