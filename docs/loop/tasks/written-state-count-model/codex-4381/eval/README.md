@@ -26,6 +26,9 @@ Supply the immutable deployment directory with `table.bin`, `manifest.json` and 
 | `ordinary_count_sha256` | Built `uor-chat` with the exact-suffix ordinary mode |
 | `fit_path` and `fit_sha256` | Absolute Wick path and digest of the separate independent evaluation FIT |
 | `table_sha256` and `manifest_sha256` | Exact fitted table and deployment manifest |
+| `full_fit_members_sha256` | Complete fit manifest, verified during release preparation |
+
+[codex] Before invoking the pinned evaluation driver, compare the digest of the fit directory’s `members.sha256` with `full_fit_members_sha256` and verify every listed file from that directory. The pinned driver verifies the deployable inputs used for scoring. It relies on the separate release check for the complete fit manifest.
 
 ```bash
 bash "$eval/run-wick.sh" run "$target/release/fullfit-training-reply-eval" "$ordinary_count_cli" \
