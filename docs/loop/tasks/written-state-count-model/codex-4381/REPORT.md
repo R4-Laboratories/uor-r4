@@ -10,7 +10,7 @@
 
 ## Measurements
 
-[codex] The independent input census found 3,084 shards, 100,051,587 supervised original IDs and 840,187,294 eligible suffix votes over nine orders. The registered full fit has sealed more than half its shards on Wick. Final vote conservation, deployed bytes, runtime, first wrong IDs and exact replies through EOS are pending. [Registration](SHEET.md) · [Fit release](GO-FULL.md)
+[codex] The independent input census found 3,084 shards, 100,051,587 supervised original IDs and 840,187,294 eligible suffix votes over nine orders. Wick completed the full fit in 17 min 31.08 s with 1,054,060 KiB peak host RSS. The independent stream audit matched all nine vote totals. The fit merged 580,864,384 shard-local cells into 349,955,543 global cells. Of 325,752,062 distinct winning keys, 890,997 fit in the 30,269,936-byte table. The tokenizer (265,393 bytes) and manifest (358 bytes) bring the actual deployment to exactly 30,535,687 bytes. Physical and Rust cold traces agreed on both registered fit prefixes. [Verified seals and bytes](evidence/verified-fit.txt) · [Global mass by order](evidence/global.mass) · [Physical merge log](evidence/merge.log) [Registration](SHEET.md) · [Fit release](GO-FULL.md)
 
 ## Checks run at the head
 
@@ -22,7 +22,7 @@
 
 ## Still open
 
-[codex] The comparison will grade self-fed generation on the 89 pairs that contributed to fitting. It measures retention of the supervised answers. Transfer to unseen conversations requires a separate release. The 26 reserved pairs and official held records remain sealed.
+[codex] The three-arm comparison is running on Wick under a separate [evaluation release](GO-EVAL.json). It grades self-fed generation on the 89 pairs that contributed to fitting. It measures retention of the supervised answers. Transfer to unseen conversations requires a separate release. The 26 reserved pairs and official held records remain sealed.
 
 ## Plain summary
 
