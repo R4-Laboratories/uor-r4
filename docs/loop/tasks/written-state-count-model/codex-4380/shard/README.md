@@ -33,7 +33,11 @@ bash run-wick.sh INPUT.bin OUTPUT.cells
 The build uses `nvcc` and emits native `sm_89` code. The runner verifies
 the build manifest, acquires the shared Wick lock, and checks physical GPU
 identity and idle status through the 4379 lease script. The wrapper
-disables PTX JIT. The CLI stages bytes in the output parent directory and
+disables PTX JIT. The build checks every decoded GPU function against an
+integer SASS opcode allowlist and fails on unknown opcodes or missing
+kernel disassembly. The merge computes run indices and in-run offsets
+with shifts and masks to avoid the compiler’s floating-point lowering
+of variable integer division. The CLI stages bytes in the output parent directory and
 publishes a complete file with an exclusive POSIX hard link. It refuses
 to replace an existing path. Use a filesystem that supports hard links.
 
@@ -62,4 +66,6 @@ Rust map over chronological suffixes. It covers empty output, a partial
 final tile, exact order-64 keys that differ while sharing a tail, reset and
 mask eligibility, duplicate counts, numeric ordering of high IDs, and the
 131,072-row bound. Six malformed inputs and an existing destination exercise
-CLI failures. These fixtures use synthetic IDs.
+CLI failures. The audit rejects sample floating-point conversions,
+reciprocal, arithmetic, and matrix opcodes. These fixtures use synthetic
+IDs.

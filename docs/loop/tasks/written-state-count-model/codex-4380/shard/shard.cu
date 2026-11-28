@@ -15,7 +15,8 @@
 
 namespace {
 constexpr unsigned limit = 131072;
-constexpr unsigned tile_size = 256;
+constexpr unsigned tile_shift = 8;
+constexpr unsigned tile_size = 1u << tile_shift;
 constexpr unsigned invalid = UINT32_MAX;
 constexpr std::array<unsigned, 9> orders{0, 1, 2, 4, 8, 16, 24, 32, 64};
 using Clock = std::chrono::steady_clock;
@@ -82,9 +83,10 @@ __global__ void sort_tiles(const Row* rows, const uint8_t* depths, unsigned* out
 }
 
 __global__ void merge_runs(const Row* rows, const unsigned* in, unsigned* out,
-                           unsigned padded, unsigned order, unsigned width) {
+                           unsigned padded, unsigned order, unsigned shift) {
     const unsigned pos = blockIdx.x * blockDim.x + threadIdx.x;
-    const unsigned run = pos / width;
+    const unsigned width = 1u << shift;
+    const unsigned run = pos >> shift;
     const unsigned pair_start = (run & ~1u) * width;
     const unsigned peer_start = (run ^ 1u) * width;
     const unsigned value = in[pos];
@@ -99,7 +101,7 @@ __global__ void merge_runs(const Row* rows, const unsigned* in, unsigned* out,
         if (less) low = mid + 1;
         else high = mid;
     }
-    out[pair_start + pos % width + low - begin] = value;
+    out[pair_start + (pos & (width - 1)) + low - begin] = value;
 }
 
 __global__ void count_runs(const Row* rows, const unsigned* sorted, unsigned* counts,
@@ -249,8 +251,8 @@ void aggregate(const char* input, const char* output) {
         unsigned* sorted = first.get();
         unsigned* scratch = second.get();
         sort_tiles<<<blocks, tile_size>>>(device_rows.get(), depths.get(), sorted, size, order);
-        for (unsigned width = tile_size; width < padded; width *= 2) {
-            merge_runs<<<blocks, tile_size>>>(device_rows.get(), sorted, scratch, padded, order, width);
+        for (unsigned shift = tile_shift; (1u << shift) < padded; ++shift) {
+            merge_runs<<<blocks, tile_size>>>(device_rows.get(), sorted, scratch, padded, order, shift);
             std::swap(sorted, scratch);
         }
         synchronize();

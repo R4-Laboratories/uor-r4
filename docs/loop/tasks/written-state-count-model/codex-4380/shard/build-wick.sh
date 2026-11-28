@@ -5,4 +5,5 @@ umask 077
 cd -- "$(dirname -- "$(realpath -- "$0")")"
 test ! -e shard
 /usr/local/cuda/bin/nvcc -std=c++17 -O2 -gencode arch=compute_89,code=sm_89 -o shard shard.cu
-sha256sum shard.cu build-wick.sh run-wick.sh shard > shard-build.sha256
+bash audit-sass.sh shard
+sha256sum shard.cu audit-sass.sh integer-sass.awk build-wick.sh run-wick.sh shard > shard-build.sha256
