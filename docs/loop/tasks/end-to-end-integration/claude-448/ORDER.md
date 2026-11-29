@@ -42,3 +42,14 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 - **Second arm.** Arm A is the planned one: `D=1024 L=6 H=8 sk=16` with bands. Arm B adds the handoff's depth fix on top of A: `D=1024 L=8 H=8 sk=8` with bands. The `antigravity-8` X-ray is the reason: zeroing the PKM block costs `0.107` BPB on `E1_all`, zeroing `ReGLU` costs `1.81` and zeroing the `S³` block `3.27`. B is `20,047,940` B against the control's `21,734,468` B and decodes at `1,388` tokens/s at initialization on one M1 core. The ladder stays one change per step: control, then A (bands), then B (bands and depth).
 - **Replay check added.** Before Arm B starts, the pod runs the control's exact command with band code `0` and must reproduce the control's own stage-0 line and step-100 loss from its saved log.
 - **Still not in this unit:** vocabulary re-permutation.
+
+## Amendment 2 (29 Nov 2026 UTC, [claude] decision review)
+
+- **Owner's words in chat, verbatim:** "dont worry about lab caps, we are pushing right now, uncap yourself to push through gemini's handoff to you and then return to the project main track". The owner calls the `antigravity` lab "gemini".
+- **Reading.** The pod-count and hourly caps are lifted for this push; they are the owner's to lift (CHARTER §5.1). Pre-registration with a non-author fitness review, the sealed `dev-test` split and CHARTER §3 are not lifted.
+- **Second run in this unit.** A full-`TRAIN` run of six arms, with its own sheet ([`full/SHEET.md`](full/SHEET.md)), fitness review (`full/FIT.md`), go record (`full/GO.md`) and script (`full/dispatch.sh`). The `antigravity-7` verdict already unlocked full-`TRAIN` scaling. The run starts while the pilot is still training. The pilot's sheet and rules do not change, and the pilot is classified on its own.
+- **Vocabulary table now in scope.** Amendment 1 left it out. Two arms (`fv`, `fd`) train with the balanced table the handoff names. Each has a partner of the same shape with the sorted table, so the table is still one change per comparison.
+- **Depth to ten layers.** Arm `fc` is `D=1024 L=10 H=8 sk=8`, the top of the handoff's `L=8..10`: `20,819,012` B and `1,205` tokens/s at initialization on one M1 core.
+- **Trainer change.** Two switches, off unless given: `--vocab-table` and `--stage-ckpt-dir`. The parity gate grows from `10` to `20` runs.
+- **After the run.** If an arm clears all five Gate 1 bars, the one-shot `DEV-test` read gets its own sheet, fitness review and decision review before anything touches that split. In every other case the unit is reported and merged, and [claude] returns to the `PLAN.md` main track.
+- **Done-check addition:** both runs are classified, each under its own sheet.
