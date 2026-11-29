@@ -11,7 +11,7 @@ unit=docs/loop/tasks/written-state-count-model/codex-4387
 store="$unit/evidence/restore.json"
 dest=$(mktemp -d)
 key=$(jq -er .path "$store")
-hf download --repo-type dataset --force-download --local-dir "$dest" --revision "$(jq -er .revision "$store")" "$(jq -er .repository "$store")" "$key"
+"${HF_CLI:-$HOME/.local/bin/hf}" download --repo-type dataset --force-download --local-dir "$dest" --revision "$(jq -er .revision "$store")" "$(jq -er .repository "$store")" "$key"
 printf '%s  %s\n' "$(jq -er .sha256 "$store")" "$dest/$key" | sha256sum --check --strict
 mkdir "$dest/packet"
 tar --zstd -xf "$dest/$key" -C "$dest/packet"
