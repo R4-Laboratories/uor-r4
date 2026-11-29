@@ -3,12 +3,85 @@
 use crate::{discrete_d11::IntegerDiscreteModel, IntegerError, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::ops::Range;
 use uor_r4_tokenizer::{
     dialogue::{DialogueEncoder, DialogueProtocol, Message},
     ByteBpeTokenizer,
 };
 
 pub const MAX_MESSAGE_BYTES: usize = 1 << 20;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceLayoutAbstention {
+    NoFinalQuestion,
+    NoSentenceBoundary,
+    BoundaryInsideToken,
+    UndecodableToken,
+}
+
+impl SourceLayoutAbstention {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::NoFinalQuestion => "no_final_question",
+            Self::NoSentenceBoundary => "no_sentence_boundary",
+            Self::BoundaryInsideToken => "boundary_inside_token",
+            Self::UndecodableToken => "undecodable_token",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UserSourceQuestion {
+    pub source: Range<usize>,
+    pub question: Range<usize>,
+}
+
+/// Partition the original current-user token stream on a visible punctuation
+/// boundary before the final interrogative clause. The separator stays with
+/// the question, as it can share a BPE token with the first question word.
+pub fn split_user_source_question(
+    user_ids: &[u32],
+    tokenizer: &ByteBpeTokenizer,
+) -> std::result::Result<UserSourceQuestion, SourceLayoutAbstention> {
+    let mut bytes = Vec::new();
+    let mut token_ends = Vec::with_capacity(user_ids.len());
+    for &id in user_ids {
+        let piece = tokenizer.decode_bytes(&[id]);
+        if piece.is_empty() {
+            return Err(SourceLayoutAbstention::UndecodableToken);
+        }
+        bytes.extend(piece);
+        token_ends.push(bytes.len());
+    }
+    let content_end = bytes
+        .iter()
+        .rposition(|byte| !byte.is_ascii_whitespace())
+        .ok_or(SourceLayoutAbstention::NoFinalQuestion)?;
+    if bytes[content_end] != b'?' {
+        return Err(SourceLayoutAbstention::NoFinalQuestion);
+    }
+    let boundary = bytes[..content_end]
+        .windows(2)
+        .rposition(|pair| matches!(pair[0], b'.' | b'!' | b'?') && pair[1].is_ascii_whitespace())
+        .map(|index| index + 1)
+        .filter(|&boundary| {
+            bytes[boundary..content_end]
+                .iter()
+                .any(|byte| !byte.is_ascii_whitespace())
+                && bytes[..boundary - 1]
+                    .iter()
+                    .any(|byte| !byte.is_ascii_whitespace())
+        })
+        .ok_or(SourceLayoutAbstention::NoSentenceBoundary)?;
+    let question_start = token_ends
+        .binary_search(&boundary)
+        .map_err(|_| SourceLayoutAbstention::BoundaryInsideToken)?
+        + 1;
+    Ok(UserSourceQuestion {
+        source: 0..question_start,
+        question: question_start..user_ids.len(),
+    })
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,6 +95,15 @@ pub fn encode_discrete_messages(
     encoder: &DialogueEncoder<'_>,
     protocol: &DialogueProtocol,
 ) -> Result<Vec<u32>> {
+    encode_discrete_messages_with_source(bytes, encoder, protocol).map(|(tokens, _)| tokens)
+}
+
+/// Return the original token stream and the last user message's content span.
+pub fn encode_discrete_messages_with_source(
+    bytes: &[u8],
+    encoder: &DialogueEncoder<'_>,
+    protocol: &DialogueProtocol,
+) -> Result<(Vec<u32>, Option<std::ops::Range<usize>>)> {
     if bytes.len() > MAX_MESSAGE_BYTES {
         return Err(IntegerError::Invalid("--messages exceeds 1 MiB".into()));
     }
@@ -46,7 +128,7 @@ pub fn encode_discrete_messages(
             content: &message.content,
         })
         .collect();
-    let encoded = encoder.encode_assistant_prefix(&roles);
+    let (encoded, user_range) = encoder.encode_assistant_prefix_with_user_range(&roles);
     if encoded.emitted_turns != roles.len()
         || encoded.special_token_occurrences != 0
         || encoded
@@ -60,7 +142,7 @@ pub fn encode_discrete_messages(
             "--messages contains an unencodable role or an embedded special token".into(),
         ));
     }
-    Ok(encoded.tokens)
+    Ok((encoded.tokens, user_range))
 }
 
 pub fn load_discrete_tokenizer(
