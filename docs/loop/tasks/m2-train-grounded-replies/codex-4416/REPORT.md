@@ -15,3 +15,5 @@
 ## Checks and remaining work
 
 [codex] The first natural reducer refused the source roster because the authenticated opening tape also contains eight rejected cases. The revised join requires an opening for every admitted row and permits other unlabeled openings only on the opening tape. The planted control includes an extra rejected opening, a repeated ID, a repeated entire span, a leading formatting token and a NoSource question. A corrupt source ID must fail. These checks are host-side tape arithmetic. Native fitting, original-site selection, ordinary response quality and fresh transfer are unmeasured in this revision.
+
+[codex] Four historical duplicate-address prompts supply the missing control. All contain token 1074 at positions 19 and 36. The correct addresses, in the frozen row order, are 19, 36, 36 and 19. Choosing the earlier occurrence always or the later occurrence always earns 2/4 despite emitting the correct token on all four. The current protocol-2 input stage reproduced the archived ordinary addresses before a detached truth join. Keep these four out of fitting and report them separately. [Original-position controls](protected/result.json)
