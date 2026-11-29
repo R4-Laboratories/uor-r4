@@ -2443,18 +2443,23 @@ fn round_shift_q15_i32_clamp(prod: i64) -> i32 {
 
 #[inline(always)]
 fn round_shift_q12_i32_clamp(prod: i64) -> i32 {
-    // For `|x| <= ACT_CLAMP (2^22)` and `|g| <= 32768 (2^15)`, `|prod >> 12| <= 2^25 < i32::MAX`.
+    // Callers pass `x * g` with `|g| <= 32768 (2^15)` and `x` either clamped (`|x| <= 2^22`) or the
+    // output of one butterfly over a clamped vector. A butterfly stage adds two clamped shear terms
+    // to an element, so after `S <= 16` stages (`len <= 65536`) `|x| <= (1 + 2S) * 2^22 <= 33 * 2^22`
+    // and `|prod >> 12| <= 33 * 2^25 < i32::MAX`: narrowing before the clamp is exact.
     (((prod + (1i64 << (Q12_SHIFT - 1))) >> Q12_SHIFT) as i32).clamp(-ACT_CLAMP, ACT_CLAMP)
 }
 
 #[inline(always)]
 fn reglu_forward_fast_q15(u: i32, g: i32) -> i32 {
-    // Branchless, NEON-vectorizable exact equivalent of `reglu_forward_q15`:
-    // when `u <= 0`, `u_pos = 0` gives `(0 + Q15_HALF) >> 15 == 0`;
-    // when `0 < u <= ACT_CLAMP` and `|g| <= ACT_CLAMP`, `|(u * g + Q15_HALF) >> 15| <= 2^29 < i32::MAX`.
+    // Branchless exact equivalent of `reglu_forward_q15` for EVERY `i32` pair:
+    // when `u <= 0`, `u_pos = 0` gives `(0 + Q15_HALF) >> 15 == 0`; otherwise the product is
+    // clamped in `i64` before narrowing. `u` and `g` are butterfly outputs and are NOT bounded by
+    // `ACT_CLAMP` (a stage adds clamped shear terms to an unclamped element), so `u * g` can pass
+    // `2^46` and a narrow-then-clamp form would wrap the sign.
     let u_pos = u.max(0);
-    (((i64::from(u_pos) * i64::from(g) + Q15_HALF) >> Q15_SHIFT) as i32)
-        .clamp(-ACT_CLAMP, ACT_CLAMP)
+    ((i64::from(u_pos) * i64::from(g) + Q15_HALF) >> Q15_SHIFT)
+        .clamp(-i64::from(ACT_CLAMP), i64::from(ACT_CLAMP)) as i32
 }
 
 impl PreparedButterflyV4 {
@@ -2517,10 +2522,11 @@ impl PreparedButterflyV4 {
     #[inline(never)]
     fn forward_inplace_with_norm(&self, x: &mut [i32], norm2: u64, max_abs: u32) {
         // Exact orthogonal norm bound: each lifting stage is an SO(2) Givens rotation
-        // (`||[a2,b1]||_2 == ||[a,b]||_2` up to `<= 2` LSB/stage), so for `S <= 12` stages
-        // and `||x||_2 <= ACT_CLAMP / 2 = 2,097,152`, every intermediate stays bounded by
-        // `<= sqrt(2) * 1.0012 * 2,097,152 + 75 = 2,969,642 < ACT_CLAMP (4,194,304)` and
-        // never clamps — run the pure unclamped NEON loop directly.
+        // (`||[a2,b1]||_2 == ||[a,b]||_2` up to `<= 2` LSB/stage), so for the `S <= 16` stages
+        // that `x.len() <= 65536` allows and `||x||_2 <= ACT_CLAMP / 2 = 2,097,152`, every
+        // intermediate stays bounded by about `sqrt(2) * 1.0012 * 2,097,152 + 75 = 2,969,642`,
+        // more than 1.2M below `ACT_CLAMP (4,194,304)`, and never clamps — run the pure
+        // unclamped NEON loop directly.
         // When `max_abs <= ACT_CLAMP (2^22)` and `x.len() <= 65536 (2^16)`,
         // `sum(v^2) <= 2^60 < u64::MAX`, so `wrapping_add` is exact and NEON-vectorizable.
         const SAFE_NORM2: u64 = ((ACT_CLAMP as u64) >> 1) * ((ACT_CLAMP as u64) >> 1);
@@ -2887,8 +2893,10 @@ fn unit_quat_wide_fast_v4(vx: i32, vy: i32, vz: i32) -> [i32; 4] {
 
 #[inline(always)]
 fn quat_mul_unit_fast_v4(u: [i32; 4], x: [i32; 4]) -> [i32; 4] {
-    // Exact for unit quaternion `|u_i| <= Q15_ONE (32768)` and `|x_i| <= ACT_CLAMP (2^22)`:
-    // each 4-term sum has magnitude `<= 4 * 2^15 * 2^22 = 2^39`, so `>> 15 <= 2^24 < i32::MAX`.
+    // Exact for unit quaternion `|u_i| <= Q15_ONE (32768)` and `|x_i| < 2^29`: each 4-term sum has
+    // magnitude `< 4 * 2^15 * 2^29 = 2^46`, so `>> 15 < 2^31` fits `i32` before the clamp.
+    // `carry` and `hn` are clamped to `2^22`; `val_y` is an unclamped butterfly output bounded by
+    // `(1 + 2S) * 2^22 <= 33 * 2^22 < 2^28` for `S <= 16` stages.
     let (u0, u1, u2, u3) = (i64::from(u[0]), i64::from(u[1]), i64::from(u[2]), i64::from(u[3]));
     let (x0, x1, x2, x3) = (i64::from(x[0]), i64::from(x[1]), i64::from(x[2]), i64::from(x[3]));
     [
@@ -3647,7 +3655,9 @@ mod tests {
         };
         let mut m = ButterflyV4Model::new(cfg).unwrap();
         // Exercise extreme Q15 shears (`±32767`), extreme high-norm activations, and tiny low-RMS
-        // (`rms < 2048`) vectors so both `i64` fast path and `i128` fallback match `step()` bit-for-bit.
+        // (`rms < 2048`) vectors against `step()` bit-for-bit. At `dim = 64` the RMSNorm `i128`
+        // fallback is unreachable (`max_abs / rms <= sqrt(dim) = 8 < 128`); that branch is pinned by
+        // `v4_rmsnorm_fast_i128_fallback_matches_reference` below.
         for l in &mut m.layers {
             for (i, w) in l.attn_b_in.shears.iter_mut().enumerate() {
                 *w = if i % 2 == 0 { Q15_MAX_I16 } else { -Q15_MAX_I16 };
@@ -3675,6 +3685,72 @@ mod tests {
             let m_ref = m.target_q48_mass(&o_ref.hidden_coarse_q15, &o_ref.hidden_fine_q15, g_fast).unwrap();
             let m_fast = prep.target_q48_mass(s_fast.last_hidden_coarse_q15(), s_fast.last_hidden_fine_q15(), g_fast).unwrap();
             assert_eq!(m_fast, m_ref);
+        }
+    }
+
+    #[test]
+    fn v4_reglu_fast_matches_reference_beyond_act_clamp() {
+        // `ffn_up` / `ffn_gate` are butterfly outputs, so they can exceed `ACT_CLAMP`. From
+        // `|u * g| >= 2^46` a narrow-then-clamp form wraps the sign (`u = g = 2^23` gave
+        // `-ACT_CLAMP` where the reference gives `+ACT_CLAMP`).
+        let edge = [
+            i32::MIN,
+            -(1 << 27),
+            -(1 << 23),
+            -ACT_CLAMP,
+            -32_768,
+            -1,
+            0,
+            1,
+            32_767,
+            ACT_CLAMP,
+            1 << 23,
+            (1 << 23) + 1,
+            33 * ACT_CLAMP,
+            1 << 30,
+            i32::MAX,
+        ];
+        for &u in &edge {
+            for &g in &edge {
+                assert_eq!(
+                    reglu_forward_fast_q15(u, g),
+                    reglu_forward_q15(u, g),
+                    "u={u} g={g}"
+                );
+            }
+        }
+        assert_eq!(reglu_forward_fast_q15(1 << 23, 1 << 23), ACT_CLAMP);
+        assert_eq!(reglu_forward_fast_q15(1 << 23, -(1 << 23)), -ACT_CLAMP);
+    }
+
+    #[test]
+    fn v4_rmsnorm_fast_i128_fallback_matches_reference() {
+        // The `i64` path is taken while `max_abs * inv_rms < 2^47`, that is `max_abs / rms < 128`.
+        // One spike in an otherwise zero vector has `max_abs / rms = sqrt(dim)`, so the `i128`
+        // fallback is reached from `dim = 16384`. At `dim = 65536` with a spike of `2^22 - 1` the
+        // floored `rms` makes `|x * g * inv_rms|` pass `2^63`, which an `i64` product cannot hold.
+        for &(dim, spike, gain) in &[
+            (16_384usize, ACT_CLAMP, 32_767i16),
+            (16_384, ACT_CLAMP - 1, -32_768),
+            (65_536, ACT_CLAMP - 1, 32_767),
+            (65_536, -(ACT_CLAMP - 1), 32_767),
+            (65_536, ACT_CLAMP, -32_768),
+        ] {
+            let mut x = vec![0i32; dim];
+            x[dim / 3] = spike;
+            x[dim - 1] = 5;
+            let gains = vec![gain; dim];
+            let max_abs = u64::from(spike.unsigned_abs());
+            let sum_sq: u128 = x.iter().map(|&v| (i128::from(v) * i128::from(v)) as u128).sum();
+            let rms = ((sum_sq >> dim.trailing_zeros()).max(1).isqrt() as u64).max(1);
+            assert!(
+                max_abs * ((1u64 << 40) / rms) >= (1u64 << 47),
+                "dim={dim} spike={spike} must take the i128 fallback"
+            );
+            let mut y = vec![0i32; dim];
+            rmsnorm_fast_into_v4(&x, &gains, &mut y);
+            let (y_ref, _) = rmsnorm_forward_fast_q15(&x, &gains);
+            assert_eq!(y, y_ref, "dim={dim} spike={spike} gain={gain}");
         }
     }
 }
