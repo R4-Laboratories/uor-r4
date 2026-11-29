@@ -1,0 +1,27 @@
+# [codex] Ordinary Rust client in Chrome
+
+[codex] Headless Chrome 157 on Wick executed the band-aware ordinary Rust client compiled to WebAssembly. The test used the one-update finite joint checkpoint and the two synthetic role histories from the registered finite controls. Each history ran cold at caps one and six. Chrome and the native client returned the same output bytes, complete original token IDs, prompt hash, carry and shift digests, and stop on all four invocations. At cap six one reply was ` 1873` followed by EOS and the other was ` first` followed by EOS. Both clients refused an incorrect trusted manifest hash before writing a trace. These synthetic prompts establish execution across two runtimes. The trained 4411 checkpoints, Mac browser speed, Studio integration, and conversation quality each require separate evidence. [Receipt](../evidence/finite-browser.json)
+
+[codex] The executable came from the same isolated current-main workspace with the single band-aware rotor source that produced the native compatibility receipt. Chrome ran with GPU acceleration disabled. A private loopback server provided the WebAssembly module, model bytes, tokenizer, ordinary manifest, and the two synthetic messages. The browser instantiated the module and executed every transition using an in-memory filesystem. Node compared the output against a separate invocation of the native Rust executable. The WebAssembly client was 547,770 bytes and the model was 21,734,468 bytes. [Client source identity](../CLIENT-COMPATIBILITY.md)
+
+[codex] The first harness used a line-buffered console and lost a single space that the ordinary CLI emitted without a newline. The final harness compares raw stdout bytes. A second harness assertion incorrectly expected another recurrent update after EOS. The final check counts the prompt boundary and one boundary for each emitted token that the client feeds back. It still compares the complete browser trace to native independently. Earlier captures remain in the Wick run.
+
+## Reproduction
+
+[codex] Work in the private Wick stage `/mnt/plexpool/uor-r4-corpus/runs/codex-4411-recurrent.zh5StPOb`. The build source is its `current-main-cli.fgEU86UL` workspace. The browser stage is `finite-wasm.AIUxuaH7`. Rust 1.97.1, Node 22 and the existing Chrome installation were used. The browser test uses only the JavaScript modules from `@bjorn3/browser_wasi_shim@0.4.2`. The npm tarball SHA-256 is `9c0281520d0e99f027ec7c1c79b4036c0f8168ed9bf98aba19db4737a1333782`. Its installation runs no scripts. Build the client in the isolated workspace and use the two scripts in this directory for the comparison.
+
+```sh
+stage=/mnt/plexpool/uor-r4-corpus/runs/codex-4411-recurrent.zh5StPOb
+source_dir=$stage/current-main-cli.fgEU86UL
+browser_stage=$stage/finite-wasm.AIUxuaH7
+finite=$stage/client-finite.PK13iSas/ordinary
+tokenizer=$(jq -er '.pins.tokenizer.path' "$stage/release-v2/GO.json")
+cargo build --manifest-path "$source_dir/Cargo.toml" --locked --offline --release \
+  --target wasm32-wasip1 --target-dir "$browser_stage/target" -p uor-r4-integer \
+  --no-default-features --features butterfly-v4-client --bin uor-chat
+node run.mjs "$browser_stage/target/wasm32-wasip1/release/uor-chat.wasm" \
+  "$browser_stage/package/dist" /usr/bin/google-chrome "$source_dir/target/release/uor-chat" \
+  "$stage/finite-v1/joint/checkpoint.bin" "$tokenizer" "$finite/manifest.json" "$finite" NEW_OUTPUT_DIR
+```
+
+[codex] Wick's retained browser build, exact shim modules, raw browser output and native traces are listed in `finite-replay-seal/members.sha256`, SHA-256 `3cb9f3637323322387b63f8352085b339ac4e1c84721a5d0750169f4552700e7`, relative to the browser stage. From the browser stage run `sha256sum --strict -c finite-replay-seal/SEALED` followed by `sha256sum --strict -c finite-replay-seal/members.sha256`.
