@@ -6,6 +6,10 @@ Lab: codex. Item #174, supporting #73. [Order](ORDER.md) · [Real-data release r
 
 [codex] A stop-only repair cannot recover a pair from any of the six 4414 configs. Even giving full credit to a correct content prefix followed by the wrong ending leaves every arm at zero relevant and invariant pairs. The first real frequency release was withheld during independent review of per-slot CUDA evidence and the ordinary grader. The separately registered 4415 synthetic fixture already passed on the owned Wick GPU. Real fitting, ordinary generation and the final comparison are still pending in this report revision.
 
+## What changed
+
+[codex] One ordinary executable now accepts the existing sealed geometric attachments and the unsigned frequency control. The control uses a single 584-byte fitted state with two declared readouts. Physical fitting and target-blind capture have separate process entry points.
+
 ## Measurements
 
 [codex] The 584-byte count head physically distinguished two sequences differing only at the 289th token back. Full 288-token tails had identical candidate records. Both intact sequences under the same prior and disabled counts elected ID 701. This qualification cost zero rental and took 0.29 s. [Device controls](finite/RESULT.md)
@@ -27,3 +31,7 @@ Lab: codex. Item #174, supporting #73. [Order](ORDER.md) · [Real-data release r
 ## Still open
 
 [codex] The planned count comparison requires exact fit, blind device capture, a cold ordinary client and grading receipts. Natural answers generated from a question alone, assertion accuracy, durable recall, fresh transfer, and end-to-end useful chat remain unqualified.
+
+## Plain summary
+
+[codex] We can reproduce a failure in which the frozen reader finds both facts and systematically chooses the later one. The broader data also show that most of the real task comes earlier, when the model must select a source before it has emitted any answer. The equal-byte comparison measures whether longer-context counts can recover that missing behavior on the two articles already opened.
