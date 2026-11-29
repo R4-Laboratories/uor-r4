@@ -34,3 +34,10 @@ test "${#inputs[@]}" = 5
 "$CARGO_TARGET_DIR/release/v4-pair-key-support" "${inputs[@]}" > "$CARGO_TARGET_DIR/pairs.json"
 cmp "$CARGO_TARGET_DIR/pairs.json" "$stage/restored/pairs.json"
 ```
+
+[codex] To reproduce the independent scan, run the following from the repository after the preceding block. The scanner compiles from the restored sealed source. The historical binary digest in its original ledger records the earlier build. This replay verifies the sealed raw inputs and compares the rebuilt scanner's output with the archived rows and with the primary result. All new files go to a private temporary directory.
+
+```bash
+bash "$unit/audit/reconcile.sh" "$stage/restored" "$CARGO_TARGET_DIR/pairs.json" \
+  "${inputs[0]}" "${inputs[4]}"
+```
