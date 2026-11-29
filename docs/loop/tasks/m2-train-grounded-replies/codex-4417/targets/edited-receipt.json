@@ -9,6 +9,15 @@
   "model_calls": 0,
   "gpu_calls": 0,
   "fresh_rows": 0,
+  "fresh_rebuild": {
+    "wick_stage": "/mnt/plexpool/uor-r4-corpus/runs/codex-4417-edited-target-admission.Ut8EnsVI",
+    "checked_members_manifest_sha256": "d59c9d14f4103b8b45a7ed33267b113235c953b19da8199034232964260ebaf5",
+    "byte_identical": [
+      "target/release/p4-full-reply-admission",
+      "edited.targets.jsonl",
+      "edited-aggregate.json"
+    ]
+  },
   "sha256": {
     "edited-inputs.sha256": "fdc0baa1d76a5d181a747314bd2d2072a53d51f982c9d815b4fa8265071e5131",
     "tokenizer-source.sha256": "888eae96e354187b4a61635210a1b403f10a93248d17a9575e244e4186acd050",

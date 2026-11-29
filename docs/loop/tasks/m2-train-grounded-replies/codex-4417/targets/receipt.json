@@ -17,7 +17,7 @@
   "model_calls": 0,
   "gpu_calls": 0,
   "fresh_rows": 0,
-  "independent_rebuild": {
+  "fresh_rebuild": {
     "wick_stage": "/mnt/plexpool/uor-r4-corpus/runs/codex-4417-target-admission.cBiAzNrq",
     "checked_members_manifest_sha256": "9ef3481e7bfc83678e6be7f05e07d5f57ffd3c7f5246eded1ddc9c825b81879e",
     "byte_identical": [

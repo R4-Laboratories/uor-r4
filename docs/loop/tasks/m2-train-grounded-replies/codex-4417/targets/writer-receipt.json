@@ -13,6 +13,19 @@
   "gpu_calls": 0,
   "fresh_rows": 0,
   "final_writer_input_sha256": "a98985a070bd250d047f75e62cea67c380340c02522e41c983d038ded524b04a",
+  "detached_packet_check": "all blind rows had exactly the five registered fields, all ID joins were one-to-one across 44 distinct rows, all targets had one terminal EOS within cap",
+  "fresh_rebuild": {
+    "wick_stage": "/mnt/plexpool/uor-r4-corpus/runs/codex-4417-writer-target-admission.bA6F1Pob",
+    "checked_members_manifest_sha256": "d43f16fe997f703cf4236da028702d5048843b16e4799f747fbb04253e8c3f66",
+    "byte_identical": [
+      "target/release/p4-full-reply-admission",
+      "writer-aggregate.json",
+      "packet/fit.input.jsonl",
+      "packet/fit.truth.jsonl",
+      "packet/internal.input.jsonl",
+      "packet/internal.truth.jsonl"
+    ]
+  },
   "sha256": {
     "writer-inputs.sha256": "c89002c1b20a1960dd3961d8a060f5692974426a1f34398a576108b84c96ac1b",
     "tokenizer-source.sha256": "888eae96e354187b4a61635210a1b403f10a93248d17a9575e244e4186acd050",
