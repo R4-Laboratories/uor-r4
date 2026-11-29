@@ -125,10 +125,27 @@ struct ChatTrace {
     vocab_size: usize,
     bos_id: u16,
     eos_id: u16,
-    vocabulary_proposal: u16,
+    vocabulary_proposal: Option<u16>,
     copy_source: Option<Address>,
     #[serde(flatten)]
     core: Core,
+}
+
+impl ChatTrace {
+    fn opening_proposal(&self, supplied: bool) -> Result<u16> {
+        match (supplied, self.vocabulary_proposal) {
+            (true, Some(proposal)) => Ok(proposal),
+            // The ordinary CLI omits the copy-specific tap. Its first
+            // emitted proposal is the original stock proposal.
+            (false, None) => self
+                .core
+                .emitted
+                .first()
+                .copied()
+                .ok_or_else(|| "stock trace has no first proposal".into()),
+            _ => Err("trace proposal tap disagrees with copy action".into()),
+        }
+    }
 }
 
 fn require(condition: bool, reason: &str) -> Result<()> {
@@ -579,12 +596,11 @@ impl Plan {
                                 row.id
                             ),
                         )?;
-                        let capture = row.capture(
-                            trace.core,
-                            trace.vocabulary_proposal,
-                            address,
-                            &self.tokenizer,
-                        )?;
+                        let proposal = trace
+                            .opening_proposal(address.is_some())
+                            .map_err(|error| format!("{stem}/{}: {error}", row.id))?;
+                        let capture =
+                            row.capture(trace.core, proposal, address, &self.tokenizer)?;
                         require(
                             capture.response_bytes == result.stdout,
                             "CLI stdout disagrees with original IDs",
@@ -598,6 +614,37 @@ impl Plan {
                 }
             }
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stock_and_supplied_trace_taps() -> Result<()> {
+        let mut value = serde_json::json!({
+            "prefix": [0, 2],
+            "prefix_u16le_sha256": "",
+            "checkpoint_sha256": "",
+            "manifest_sha256": "",
+            "tokenizer_sha256": "",
+            "max_tokens": 8,
+            "vocab_size": 4096,
+            "bos_id": 0,
+            "eos_id": 1,
+            "emitted": [677, 1],
+            "stop": "eos",
+            "state_boundaries": [],
+        });
+        let stock: ChatTrace = serde_json::from_value(value.clone())?;
+        assert_eq!(stock.opening_proposal(false)?, 677);
+        assert!(stock.opening_proposal(true).is_err());
+        value["vocabulary_proposal"] = 924.into();
+        let supplied: ChatTrace = serde_json::from_value(value)?;
+        assert_eq!(supplied.opening_proposal(true)?, 924);
+        assert!(supplied.opening_proposal(false).is_err());
         Ok(())
     }
 }
