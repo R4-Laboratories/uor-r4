@@ -380,16 +380,24 @@ function readerReply(tokenIds, limitValue) {
     return {
         ...out,
         durationMs,
+        formHeld: out.form_held === true,
         stoppedBy: ended ? 'eos' : 'length',
         text: decodeTokenIdsWithArtifact(ended ? out.reply.slice(0, -1) : out.reply, tokenizerArtifact),
     };
 }
 
-// The chat lines the question reader was trained on: one <|bos|>, then every
-// turn as "User:<text>\nAssistant:<reply><|eos|>\n" with no space after either
-// colon, and the open turn stopping at "Assistant:". A reply's own text starts
-// with a space; a turn the reader answered with nothing has an empty reply.
-function readerChatText(payload) {
+// The page's messages as the token ids of the chat lines the question reader
+// was trained on: one <|bos|>, then every turn as
+// "User:<text>\nAssistant:<reply><|eos|>\n" with no space after either colon,
+// and the open turn stopping at "Assistant:". A reply's own text starts with a
+// space.
+//
+// The reader's training conversations are two told turns and one asked turn,
+// and a told turn is answered with nothing: no training line holds a reply in
+// its history. So every earlier turn is written with an empty reply, whatever
+// the page showed for it. `asShown` writes the shown replies back instead, as a
+// plain chat page would.
+function readerChatIds(payload, asShown) {
     const line = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
     const messages = Array.isArray(payload.messages)
         ? payload.messages.filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
@@ -406,10 +414,10 @@ function readerChatText(payload) {
         text += `User:${line(messages[i].content)}\nAssistant:`;
         if (i === messages.length - 1) break;
         const next = messages[i + 1];
-        const reply = next.role === 'assistant' ? line(next.content) : '';
+        const reply = asShown && next.role === 'assistant' ? line(next.content) : '';
         text += `${reply ? ` ${reply}` : ''}${EOS_TEXT}\n`;
     }
-    return text;
+    return encodeTextWithArtifact(text, capabilities.shape.vocab, tokenizerArtifact);
 }
 
 // A carrier's tokenizer is its parent's: the parent bytes sit unchanged at the
@@ -850,35 +858,48 @@ self.onmessage = async ({ data }) => {
             // The reader answers a whole prompt in one engine call: the page's
             // messages become the chat lines it was trained on, or the caller
             // passes token ids and gets the reply for exactly those.
+            //
+            // Where the reader reads no question form in the prompt, its ids are
+            // the ladder's continuation and not an answer: the reply is then
+            // empty (`stoppedBy: 'no-question'`) and that continuation is
+            // handed back apart as `fallbackText`. `options.reader_mode: 'raw'`
+            // (and any tokenIds prompt) gives the engine's ids as the reply
+            // whatever they are, and keeps every shown reply in the history.
             const givenIds = Array.isArray(payload.tokenIds) && payload.tokenIds.length > 0;
             if (!givenIds && (!tokenizerArtifact || tokenizerArtifact.mode !== BYTE_BPE_MODE)) {
                 throw new Error('This model needs its tokenizer artifact to read text; pass tokenIds, or load it with the tokenizer bound to its parent.');
             }
-            const promptIds = givenIds
-                ? payload.tokenIds
-                : encodeTextWithArtifact(readerChatText(payload), capabilities.shape.vocab, tokenizerArtifact);
-            const reply = readerReply(promptIds, payload.options?.max_new_tokens ?? payload.limit);
+            const raw = givenIds || payload.options?.reader_mode === 'raw';
+            const limit = payload.options?.max_new_tokens ?? payload.limit;
+            const promptIds = givenIds ? payload.tokenIds : readerChatIds(payload, raw);
+            const reply = readerReply(promptIds, limit);
+            const unasked = !raw && !reply.formHeld;
+            const fullText = unasked ? '' : reply.text;
+            const tokenIds = unasked ? [] : reply.reply;
             const durationSec = reply.durationMs / 1000;
             const count = reply.reply.length;
             const tps = durationSec > 0 ? count / durationSec : null;
             self.postMessage({
                 action: 'stream_token',
                 id,
-                chunk: reply.text,
-                fullText: reply.text,
-                tokenCount: count,
+                chunk: fullText,
+                fullText,
+                tokenCount: tokenIds.length,
                 tps,
             });
             self.postMessage({
                 action: 'generate_complete',
                 id,
-                fullText: reply.text,
-                tokenIds: reply.reply,
+                fullText,
+                tokenIds,
                 promptTokenIds: Array.from(promptIds, (v) => Number(v)),
-                tokenCount: count,
+                tokenCount: tokenIds.length,
                 durationSec,
                 tps,
-                stoppedBy: reply.stoppedBy,
+                stoppedBy: unasked ? 'no-question' : reply.stoppedBy,
+                formHeld: reply.formHeld,
+                fallbackText: unasked ? reply.text : null,
+                fallbackTokenIds: unasked ? reply.reply : null,
                 questionReaderSha256: reply.question_reader_sha256,
                 artifactSha256: reply.artifact_sha256,
                 statusLabel: capabilities.status_label,

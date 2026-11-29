@@ -360,6 +360,11 @@ pub fn wasm_discrete_info(handle: u32) -> Result<String, String> {
 /// the `question-reader-d11` command answers through; nothing is decided
 /// here. An artifact with no reader and a prompt id past the vocabulary are
 /// refused.
+///
+/// `form_held` is the reader's own second return value
+/// (`Asked::reply`): whether it read a question form in the prompt. With no
+/// form held the ids are its ladder's continuation, not an answer; a chat
+/// page uses the flag to tell a told turn from an asked one.
 #[cfg(feature = "reader-serving")]
 #[inline(never)]
 pub fn wasm_discrete_reply(handle: u32, ids: &[u32], limit: u32) -> Result<String, String> {
@@ -368,12 +373,22 @@ pub fn wasm_discrete_reply(handle: u32, ids: &[u32], limit: u32) -> Result<Strin
             .model
             .question_reply(ids, limit as usize)
             .map_err(|e| e.to_string())?;
+        // `question_reply` has refused an artifact with no reader.
+        let reader = slot
+            .model
+            .question_reader()
+            .ok_or_else(|| "this artifact carries no question reader".to_string())?;
+        let (again, form_held) = reader.asked.reply(&reader.ladder, ids, limit as usize);
+        if again != reply {
+            return Err("the question reader gave two replies to one prompt".to_string());
+        }
         let out = serde_json::json!({
             "schema": "uor-r4.wasm-discrete-reply/1",
             "artifact_sha256": slot.model.artifact_sha256(),
             "question_reader_sha256": slot.model.question_reader_sha256(),
             "prompt_tokens": ids.len(),
             "limit": limit,
+            "form_held": form_held,
             "reply": reply,
         });
         serde_json::to_string(&out).map_err(|e| e.to_string())

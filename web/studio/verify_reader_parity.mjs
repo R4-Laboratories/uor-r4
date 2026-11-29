@@ -110,10 +110,12 @@ const info = JSON.parse(wasm.discreteInfo(handle));
 const direct = replyStreamHasher();
 const directReplies = [];
 let directEqual = 0;
+let directFormHeld = 0;
 const directStarted = performance.now();
 for (const row of panel) {
     const out = JSON.parse(wasm.replyDiscrete(handle, Uint32Array.from(row.prompt), limit));
     directReplies.push(out.reply);
+    directFormHeld += out.form_held === true ? 1 : 0;
     direct.add(out.reply);
     directEqual += sameIds(out.reply, row.reference) ? 1 : 0;
 }
@@ -123,6 +125,7 @@ check(info.question_reader_sha256 === cli.reader_sha256, 'the engine and the com
 check(directDone.reply_ids_sha256 === cli.reply_ids_sha256,
     `engine in Node: reply ids ${directDone.reply_ids_sha256} differ from the command line's ${cli.reply_ids_sha256}`);
 check(directEqual === cli.replies_equal_to_reference, 'engine in Node and command line count different exact replies');
+check(directFormHeld === panel.length, `the engine read a question form on ${directFormHeld} of ${panel.length} panel prompts`);
 
 // ---- controls on the engine ------------------------------------------------------------
 function refused(run) {
@@ -201,6 +204,57 @@ function messagesOf(promptIds) {
     messages.pop();
     return messages;
 }
+const generated = async (messages, mode) => (await ask('generate', {
+    messages,
+    options: { max_new_tokens: limit, ...(mode ? { reader_mode: mode } : {}) },
+})).find((m) => m.action === 'generate_complete' || m.action === 'generate_error');
+// A live chat: every user turn is sent in order, as a person types them, and what the worker
+// answered stays in the history the next turn is built from. The panel's history has an empty
+// reply after each told turn, so this is a second measurement, in two modes:
+//   chat  the worker's default: a turn the reader holds no question form for gets an empty
+//         reply, as in the reader's training lines
+//   raw   every reply is the engine's ids for the prompt, the ladder's continuation included,
+//         and all of them stay in the history
+const newLiveChat = () => ({
+    told_turns: 0,
+    told_turns_with_no_form: 0,
+    told_turn_replies_empty: 0,
+    last_turns_with_a_form: 0,
+    last_replies_equal_to_reference: 0,
+    asked_again_replies_equal_to_reference: 0,
+    failed_rows: 0,
+    row_0_replies: null,
+});
+const liveChat = { chat: newLiveChat(), raw: newLiveChat() };
+async function liveChatRow(messages, reference, mode) {
+    const tally = liveChat[mode];
+    const history = [];
+    const texts = [];
+    let last = null;
+    const users = messages.filter((m) => m.role === 'user');
+    for (const [turn, message] of users.entries()) {
+        history.push({ role: 'user', content: message.content });
+        last = await generated(history, mode);
+        if (last?.action !== 'generate_complete') {
+            tally.failed_rows += 1;
+            return;
+        }
+        history.push({ role: 'assistant', content: last.fullText });
+        texts.push(last.fullText);
+        if (turn < users.length - 1) {
+            tally.told_turns += 1;
+            tally.told_turns_with_no_form += last.formHeld ? 0 : 1;
+            tally.told_turn_replies_empty += last.fullText === '' ? 1 : 0;
+        }
+    }
+    tally.last_turns_with_a_form += last.formHeld ? 1 : 0;
+    tally.last_replies_equal_to_reference += sameIds(last.tokenIds, reference) ? 1 : 0;
+    tally.row_0_replies ??= texts;
+    // The same question once more, with the first asking in the history.
+    history.push({ role: 'user', content: users[users.length - 1].content });
+    const again = await generated(history, mode);
+    tally.asked_again_replies_equal_to_reference += again?.action === 'generate_complete' && sameIds(again.tokenIds, reference) ? 1 : 0;
+}
 const worker = replyStreamHasher();
 const chat = replyStreamHasher();
 let chatPromptsEqual = 0;
@@ -217,8 +271,7 @@ for (const [i, row] of panel.entries()) {
         chatUnparsed += 1;
         continue;
     }
-    const done = (await ask('generate', { messages, options: { max_new_tokens: limit } }))
-        .find((m) => m.action === 'generate_complete' || m.action === 'generate_error');
+    const done = await generated(messages);
     if (done?.action !== 'generate_complete') {
         check(false, `worker generate failed on row ${i}: ${done?.error}`);
         break;
@@ -229,6 +282,8 @@ for (const [i, row] of panel.entries()) {
         check(done.fullText === tokenizer.decodeTokenIdsWithArtifact(row.reference.slice(0, -1), tokenizerArtifact),
             `the worker's text for row 0 is not the reference text: ${JSON.stringify(done.fullText)}`);
     }
+    await liveChatRow(messages, row.reference, 'chat');
+    await liveChatRow(messages, row.reference, 'raw');
 }
 const workerDone = worker.done();
 const chatDone = chat.done();
@@ -237,6 +292,8 @@ check(workerDone.reply_ids_sha256 === cli.reply_ids_sha256,
 check(chatUnparsed === 0, `${chatUnparsed} panel prompts are not in the User:/Assistant: lines`);
 check(chatPromptsEqual === panel.length, `chat messages gave the panel's prompt ids on ${chatPromptsEqual} of ${panel.length} rows`);
 check(chatDone.reply_ids_sha256 === cli.reply_ids_sha256, 'Studio worker: replies to the chat messages differ from the command line\'s');
+check(liveChat.chat.last_replies_equal_to_reference === cli.replies_equal_to_reference,
+    `live chat: ${liveChat.chat.last_replies_equal_to_reference} last replies equal the reference; the command line has ${cli.replies_equal_to_reference}`);
 
 // The parent alone, through the worker: it loads, and neither action answers.
 const plainLoaded = (await ask('load_model', { bytes: new Uint8Array(parentBytes), tokenizerArtifact, source: 'file' }))[0];
@@ -291,12 +348,14 @@ const report = {
             node: process.version,
             ...directDone,
             replies_equal_to_reference: directEqual,
+            prompts_with_a_form: directFormHeld,
             seconds: Number(directSeconds.toFixed(4)),
             reply_ids_per_second: Math.round(directDone.reply_ids / directSeconds),
         },
         studio_worker_in_node: {
             by_ids: workerDone,
             by_chat_messages: { ...chatDone, prompt_ids_equal_to_panel: chatPromptsEqual },
+            by_live_chat: liveChat,
             remote_requests: remoteRequests.length,
         },
         browser,
