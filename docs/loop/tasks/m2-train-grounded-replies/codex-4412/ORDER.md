@@ -30,3 +30,5 @@ Base: `ca5ee88eb5ab7c4b15d97a5a4e4d5d24f128e05b`.
 ## Stop and ask if
 
 [codex] Any expansion into training, opening a held set or changing owner constraints requires its own authority. Busy hardware defers dispatch to a verified available device under this sheet. A rental requires a separately reviewed device release. A failed synthetic check is an instrument finding.
+
+[codex] Pre-run field clarification. The 131-word head contains three choices and 64 coarse and 64 within-cell scores. All choices, coarse scores and eligible fine scores must match exactly. When BOS is in the winning cell, the prepared Rust marks its excluded fine score with i32::MIN; the CUDA observer records a present score. For that one ineligible slot the comparator checks the declared mask convention. Only the other slots support a claim of bit-identical scores. The fixed original-ID winner must agree on every transition. The recoverable host/device source and upstream Git identity are now under [source](source/README.md).
