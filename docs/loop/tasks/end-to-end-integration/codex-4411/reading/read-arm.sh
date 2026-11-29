@@ -18,7 +18,9 @@ sha(){ sha256sum -- "$1" | cut -d' ' -f1; }
 pin(){ jq -er --arg key "$1" '.pins[$key].sha256' "$go"; }
 [[ $(sha "$go") == 81b457d0a0473b5f404fb9e017a41dc83637e41f8c805b24af7642bb817297ba ]]
 truth=$(jq -er '.pins.truth.path' "$go")
+projection=$(jq -er '.pins.projection.path' "$go")
 model=$(cat "$dir/checkpoint.sha256")
+[[ $(sha "$projection") == "$(pin projection)" ]]
 [[ $(sha "$truth") == "$(pin truth)" && $(sha "$frozen") == 3d86d33a9abbd912937c16e11aaacd32261cd3d0e7b143e1ba5e6644115df9bf ]]
 if [[ $arm == frozen ]]; then
     [[ $model == "$(pin parent)" ]]
@@ -46,4 +48,7 @@ jq -n --slurpfile truth "$truth" --slurpfile observed "$capture" \
 jq -n --arg arm "$arm" --arg capture_sha "$capture_sha" --arg trace_sha "$trace_sha" \
     --slurpfile truth "$truth" --slurpfile cap "$capture" --slurpfile trace "$trace" \
     -f "$script/matched-history.jq" > "$out/state.json"
-(cd "$out"; sha256sum ordinary.json choices.json state.json > members.sha256; sha256sum --strict --quiet -c members.sha256)
+jq -n --arg arm "$arm" --arg model "$model" --arg capture "$capture_sha" \
+    --slurpfile t "$truth" --slurpfile p "$projection" --slurpfile a "$capture" \
+    -f "$script/outside-suffix.jq" > "$out/outside-suffix.json"
+(cd "$out"; sha256sum ordinary.json choices.json state.json outside-suffix.json > members.sha256; sha256sum --strict --quiet -c members.sha256)
