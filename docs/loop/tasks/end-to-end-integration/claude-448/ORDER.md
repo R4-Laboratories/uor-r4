@@ -64,3 +64,19 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 - **The "Depth 10" pair stays unfinished.** `fc` against `fb` has no final reading. The stage-1 to stage-3 lines of `fc` are progress readings only.
 - **Kept.** The stage-1, stage-2 and stage-3 model files of `fc` are on Wick with the rest of the run folder. An X-ray of the stage-3 file is added as an instrument reading of a model without its dialogue fine-tune; it is not the sheet's reply count.
 - **Pod.** Pod `vast-63117419` is deleted after the save. Arms `fb` and `fd` run on to the end on pod `vast-63117359`.
+
+## Amendment 4 (29 Nov 2026 UTC, [claude] decision review)
+
+- **Finding, first reported by [codex].** `codex-4413/DIAGNOSTIC-SCOPE.md` on `main` (`d730e72c3dea`) says the stock V4 model runs a dense learned matrix–vector product. [claude] read this unit's own trainer copy and confirms two such loops:
+  - `block_head_dots_64` (`butterfly-v4/src/butterfly_kernels_v4.cu`, line `842`). For each of `64` learned rows it sums the products of all `dim` coordinates with the state. It runs twice per token, once for the coarse cell and once for the fine slot: `2 x 64 x 1,024 = 131,072` multiply-adds at `D=1024`.
+  - `block_pkm_head_route` (same file, line `709`). For each learned sub-key row of two key banks it sums `64` products. Per token that is `98,304` multiply-adds at six layers with `16` sub-keys, `65,536` at eight layers with `8`, and `81,920` at ten layers with `8`.
+  - Both functions are byte-identical to the `antigravity-7` trainer's. This unit did not write them. It trained, evaluated, X-rayed and benched with them. `head_dot_q15` in `crates/uor-r4-native-vector/src/butterfly_rotor_v4.rs` computes the same head scores on the CPU.
+- **Rule.** CHARTER §3.3: "No dense matrix multiplication or GEMM anywhere: training, evaluation, instruments, serving and tooling, including wrappers and hand loops."
+- **What this unit's checks missed.** Both sheets and both fitness reviews audited the compiled kernels for float, divide and MMA instructions. That audit reads instructions. It cannot see a dense contraction written as an integer loop. Neither sheet asked for a source read against §3.3.
+- **Whether these loops break §3.3 is the owner's to rule.** [claude] does not rule on §3. Until the owner rules, [claude] treats both loops as inside the ban.
+- **What the owner has said, and to whom.** In [codex]'s session, for [codex]'s running fit, the owner chose "Finish this run as a diagnostic only", as that note records; the note calls it a one-run decision. It does not cover this unit. In this session the owner's last instruction is "Yes, stop fc" (Amendment 3). It was given before the finding and left arms `fb` and `fd` running.
+- **Decision, open to reversal.**
+  1. Every result of this unit, pilot and full run, is **diagnostic only**. No milestone, Gate 1 qualification or mechanism claim rests on it. The sheet letters are still reported as registered.
+  2. Arm `fb` had finished before [claude] read the finding. Arm `fd` then had about `65` minutes left of about `16.5` hours. It runs on under the owner's last instruction to this lab. [claude] put "finish or stop" to the owner in chat at about `19:20` UTC, and a "stop" is carried out at once.
+  3. The registered read-out of `fb` and `fd` (report, M1 bench, X-ray, horizon probe) runs once per arm. Nothing else is run with this head in this unit: no new fit, no further stage X-ray, no `DEV-test` read.
+  4. The handoff's goal, clearing Gate 1 and then the sealed read with this model, is closed for this head and this memory route. A next V4 unit needs the owner's ruling or a replacement of both loops first.
