@@ -33,3 +33,9 @@ Stage this crate, `4411/panel/src/` and `crates/uor-r4-tokenizer/` on Wick prese
 ```
 
 The runner requires a new directory and checks the two-tier packet seal before exiting. The verifier reads the sealed packet and runs all mutation checks in pipes. Only the compact receipt belongs in Git. No model or GPU dispatch ran.
+
+## [codex] How many correct answers can the controls produce?
+
+[codex] On these 12 unique histories, an oracle that knows the article and question but ignores the edit can get **8/12 complete answers and 68/72 teacher-forced IDs**. The last 64 original IDs give the same ceilings. An oracle that knows the passage edition but ignores which question was asked can get **6/12 and 66/72**. Neither oracle can get all six replies right on either article. The two article scores therefore test something the individual reply count can hide. A single fixed answer chosen without prompt information can also succeed twice. These are ceilings on this TRAIN packet. [Counts for all six input conditions](blind-ceilings.json)
+
+[codex] To compute full-answer ceilings, group the twelve references by the permitted input and choose the most frequent full answer for each group. To compute token ceilings, include the preceding gold answer IDs in that grouping and elect the most frequent next ID. An independent implementation enumerated the complete reference choices and reproduced the two principal controls. A planted predictor that switches only one edited answer reaches 9/12 and zero complete articles. The Wick calculation is retained in `/mnt/plexpool/uor-r4-corpus/runs/codex-4411-natural-credit-blind-ceilings.VNwRBZgo`, manifest SHA-256 `ebd7396c53e28a2d53c389601bf23beaa5883b53970962f88d00d88c0cf3124e`.
