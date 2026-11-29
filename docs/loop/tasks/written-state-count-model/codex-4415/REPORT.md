@@ -4,7 +4,7 @@ Lab: codex. Item #174, supporting #73. [Order](ORDER.md) · [Real-data release r
 
 ## What did not work
 
-[codex] A stop-only repair cannot recover a pair from any of the six 4414 configs. Even giving full credit to a correct content prefix followed by the wrong ending leaves every arm at zero relevant and invariant pairs. The first real frequency release was withheld during independent review of per-slot CUDA evidence and the ordinary grader. The separately registered 4415 synthetic fixture already passed on the owned Wick GPU. Both real GPU fits and blind physical generation subsequently completed. The 96 cold ordinary processes are in progress; their independent grade is pending in this revision.
+[codex] A stop-only repair cannot recover a pair from any of the six 4414 configs. Even giving full credit to a correct content prefix followed by the wrong ending leaves every arm at zero relevant and invariant pairs. The first real frequency release was withheld during independent review of per-slot CUDA evidence and the ordinary grader. The separately registered 4415 synthetic fixture already passed on the owned Wick GPU. Both GPU fits, blind generation and 96 cold ordinary processes subsequently completed. Every arm scored 0/12 correct through natural EOS on the two reopened TRAIN articles. Every reply reached the 32-token cap. The registered comparison kept fresh material sealed.
 
 ## What changed
 
@@ -18,7 +18,27 @@ Lab: codex. Item #174, supporting #73. [Order](ORDER.md) · [Real-data release r
 
 [codex] Reranking these exact matches is also insufficient as a general entry strategy. Across 174 admitted natural question openings, zero supplied an exact predecessor match. Once the first two correct source IDs were given, 150/150 testable third IDs were available at the latest exact site. This is input coverage on opened TRAIN rather than a trained result. [Natural-question census](coverage/RESULT.md)
 
-[codex] An agent-reviewed 28-row source packet with nonempty qualified responses covers 21 supported and seven unsupported requested values. Eight inputs are authentic. The other 20 explicitly vary a source assertion or the request. No fresh or held data was opened. [Role and assertion supply](role-supply/README.md)
+[codex] Two independently agent-checked TRAIN packets have 50 prompts, including ten unchanged human examples. The references distinguish a passage that establishes a value from one that denies it, questions it, or merely reports a claim. The second packet uses a fifth article. This improves supervision coverage. It does not measure whether any model learned the distinctions. No fresh or held data was opened. [Role and assertion supply](role-supply/README.md)
+
+[codex] Both schedules yielded identical unsigned count weights. Adding their scores to the prior changed zero of 384 physical choices. Giving counts priority changed 383 of 384. All twelve count-first openings elected one of three tokens that had never been a target of this fit. Other targets had incremented the same buckets. This closes the two registered readouts at 584 bytes on these articles. [Physical fit and count attribution](real/RESULT.md)
+
+## Ordinary replies
+
+[codex] Each row used the same 12 prompts. Offsets are zero-based. The six prior controls reproduced all 72 archived replies. All 3,072 emitted steps matched the checked physical fields. The ordinary capture took 13 min 42 s on Wick, with at most two concurrent clients. Rental cost was zero. [Cold capture](ordinary/capture.json) · [Per-reply grade](ordinary/grade.json) · [Full-content counts](content/4415.json)
+
+| [codex] Weights and readout | First wrong offset × replies | Full answer content before any overrun | Exact through EOS |
+|---|---|---:|---:|
+| Frozen and zero, each | 0 × 12 | 0/12 | 0/12 |
+| Geometric, seed 441400 | 0 × 10, 1 × 2 | 0/12 | 0/12 |
+| Geometric, seed 441401 | 0 × 9, 1 × 3 | 0/12 | 0/12 |
+| Ordered, seed 441400 | 0 × 6, 2 × 1, 4 × 1, 5 × 4 | 4/12 | 0/12 |
+| Ordered, seed 441401 | 0 × 6, 1 × 1, 2 × 2, 4 × 1, 5 × 2 | 2/12 | 0/12 |
+| Counts added to prior | 0 × 12 | 0/12 | 0/12 |
+| Counts first | 0 × 12 | 0/12 | 0/12 |
+
+[codex] Every arm produced 0/4 correct affected pairs, 0/4 correct invariant pairs and 0/2 complete articles. Every arm also missed both pairing criteria under the more permissive content-only grade. A qualifying transfer run would require each geometric seed to complete more articles than both frequency reads. All four completed zero.
+
+[codex] Wick ZFS retains the 420-file real-data archive at codex-4415-real-custody.IRcHFcsm and an independent extraction at codex-4415-real-custody-restore.Qd1uIAHd, under /mnt/plexpool/uor-r4-corpus/runs. All 420 files matched original, staged and restored bytes. The custody seal is a353aebbf924efcbfcaae8654947efbfcf4b546229ff396a2fe1b3ca537d62f7. The grade digest is 22904d5fe57657074f56104bd61d03b5b4057e2415483cd898cf0f905a3baece.
 
 ## Checks run at the head
 
@@ -30,8 +50,8 @@ Lab: codex. Item #174, supporting #73. [Order](ORDER.md) · [Real-data release r
 
 ## Still open
 
-[codex] The physical fits and blind device capture have passed. The ordinary comparison needs the complete cold capture and grade. Natural answers generated from a question alone, assertion accuracy, durable recall, fresh transfer, and end-to-end useful chat remain unqualified.
+[codex] Natural answers generated from a question alone, assertion accuracy, durable recall, fresh transfer, and end-to-end useful chat remain unqualified.
 
 ## Plain summary
 
-[codex] We can reproduce a failure in which the frozen reader finds both facts and systematically chooses the later one. The broader data also show that most of the real task comes earlier, when the model must select a source before it has emitted any answer. The equal-byte comparison measures whether longer-context counts can recover that missing behavior on the two articles already opened.
+[codex] We can reproduce a failure in which the frozen reader finds both facts and systematically chooses the later one. The broader data also show that most of the real task comes earlier, when the model must select a source before it has emitted any answer. The equal-byte count control failed on both opened articles. The next question is whether native weights can select the requested source address, or abstain when the passage gives no answer, before the writer has generated anything.
