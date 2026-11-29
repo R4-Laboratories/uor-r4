@@ -12,6 +12,7 @@ struct DeviceHead {
     eligibility: CudaSlice<i32>,
     peaks: CudaSlice<i32>,
     dots: CudaSlice<i64>,
+    online_dots: CudaSlice<i64>,
     rows: CudaSlice<i16>,
 }
 
@@ -30,7 +31,8 @@ impl DeviceHead {
             targets: stream.clone_htod(&head.targets)?,
             eligibility: stream.clone_htod(&head.eligibility)?,
             peaks: stream.clone_htod(&head.peaks)?,
-            dots: stream.alloc_zeros(head.targets.len() * WIDTH)?,
+            dots: stream.alloc_zeros(WIDTH)?,
+            online_dots: stream.alloc_zeros(head.targets.len() * WIDTH)?,
             rows: stream.clone_htod(rows)?,
         })
     }
@@ -39,23 +41,22 @@ impl DeviceHead {
         &mut self,
         stream: &Arc<CudaStream>,
         kernel: &CudaFunction,
-        first: usize,
-        count: usize,
+        sample: usize,
     ) -> Result<()> {
         let mut launch = stream.launch_builder(kernel);
         let dim = DIM as i32;
-        let first = first as i32;
+        let sample = sample as i32;
         launch
             .arg(&self.rows)
             .arg(&self.hidden)
             .arg(&self.bases)
             .arg(&mut self.dots)
             .arg(&dim)
-            .arg(&first);
-        // CUDA writes exactly WIDTH dot words for each requested sample.
+            .arg(&sample);
+        // The grid enumerates candidates for one position. The scratch has WIDTH words.
         unsafe {
             launch.launch(LaunchConfig {
-                grid_dim: (WIDTH as u32, count as u32, 1),
+                grid_dim: (WIDTH as u32, 1, 1),
                 block_dim: (128, 1, 1),
                 shared_mem_bytes: 0,
             })?;
@@ -84,6 +85,7 @@ impl DeviceHead {
             .arg(&self.eligibility)
             .arg(&self.peaks)
             .arg(&self.dots)
+            .arg(&mut self.online_dots)
             .arg(records)
             .arg(&dim)
             .arg(&shift)
@@ -103,19 +105,41 @@ impl DeviceHead {
     }
 }
 
-fn verify_dots(head: &Head, rows: &[i16], raw: &[i64]) -> Result<()> {
-    for (sample, scores) in raw.chunks_exact(WIDTH).enumerate() {
-        let base = head.bases[sample] as usize;
-        let hidden = &head.hidden[sample * DIM..(sample + 1) * DIM];
-        for (j, &gpu) in scores.iter().enumerate() {
-            let start = (base + j) * DIM;
-            ensure(
-                gpu == dot(hidden, &rows[start..start + DIM]),
-                "raw GPU dot differs from pinned host arithmetic",
-            )?;
-        }
+fn verify_dots(head: &Head, sample: usize, rows: &[i16], scores: &[i64; WIDTH]) -> Result<()> {
+    let base = head.bases[sample] as usize;
+    let hidden = &head.hidden[sample * DIM..(sample + 1) * DIM];
+    for (j, &gpu) in scores.iter().enumerate() {
+        let start = (base + j) * DIM;
+        ensure(
+            gpu == dot(hidden, &rows[start..start + DIM]),
+            "raw GPU dot differs from pinned host arithmetic",
+        )?;
     }
     Ok(())
+}
+
+fn frozen_rank(
+    stream: &Arc<CudaStream>,
+    score_kernel: &CudaFunction,
+    device: &mut DeviceHead,
+    head: &Head,
+    sample: usize,
+    witness_rows: Option<&[i16]>,
+) -> Result<Rank> {
+    device.score(stream, score_kernel, sample)?;
+    let mut scores = [0i64; WIDTH];
+    stream.memcpy_dtoh(&device.dots, scores.as_mut_slice())?;
+    stream.synchronize()?;
+
+    if let Some(rows) = witness_rows {
+        verify_dots(head, sample, rows, &scores)?;
+    }
+    Ok(rank(
+        &scores,
+        &head.eligibility[sample * WIDTH..(sample + 1) * WIDTH],
+        head.bases[sample] as usize,
+        head.targets[sample] as usize,
+    ))
 }
 
 pub fn train(
@@ -155,7 +179,7 @@ pub fn train(
         if sweep > 0 {
             for sample in 0..count {
                 for (level, device) in gpu.iter_mut().enumerate() {
-                    device.score(&stream, &score_kernel, sample, 1)?;
+                    device.score(&stream, &score_kernel, sample)?;
                     device.update(
                         &stream,
                         &update_kernel,
@@ -167,8 +191,8 @@ pub fn train(
             }
             let telemetry = stream.clone_dtoh(&records)?;
             let online_dots = [
-                stream.clone_dtoh(&gpu[0].dots)?,
-                stream.clone_dtoh(&gpu[1].dots)?,
+                stream.clone_dtoh(&gpu[0].online_dots)?,
+                stream.clone_dtoh(&gpu[1].online_dots)?,
             ];
             for (k, words) in telemetry.chunks_exact(STEP_WORDS).enumerate() {
                 let (sample, level) = (k / 2, k % 2);
@@ -221,23 +245,23 @@ pub fn train(
         }
         let mut ranks = [Vec::new(), Vec::new()];
         for (level, device) in gpu.iter_mut().enumerate() {
-            device.score(&stream, &score_kernel, 0, count)?;
-            let raw = stream.clone_dtoh(&device.dots)?;
-            let head = heads[level];
-            if sweep == 0 {
-                verify_dots(head, initial[level], &raw)?;
-            } else if sweep == SWEEPS {
-                final_rows[level] = stream.clone_dtoh(&device.rows)?;
-                verify_dots(head, &final_rows[level], &raw)?;
-            }
-            for (sample, scores) in raw.chunks_exact(WIDTH).enumerate() {
-                let allowed = &head.eligibility[sample * WIDTH..(sample + 1) * WIDTH];
-                ranks[level].push(rank(
-                    scores,
-                    allowed,
-                    head.bases[sample] as usize,
-                    head.targets[sample] as usize,
-                ));
+            let witness_rows = match sweep {
+                0 => Some(initial[level].as_slice()),
+                SWEEPS => {
+                    final_rows[level] = stream.clone_dtoh(&device.rows)?;
+                    Some(final_rows[level].as_slice())
+                }
+                _ => None,
+            };
+            for sample in 0..count {
+                ranks[level].push(frozen_rank(
+                    &stream,
+                    &score_kernel,
+                    device,
+                    heads[level],
+                    sample,
+                    witness_rows,
+                )?);
             }
         }
         let positions: Vec<_> = labels.iter().zip(ranks[0].iter().zip(&ranks[1])).map(|(label, (coarse, fine))| {
@@ -302,41 +326,29 @@ pub fn planted() -> Result<()> {
         rows[(base + WIDTH - 1) * DIM + 1] = -30000;
         let mut gpu = DeviceHead::new(&stream, &head, &rows)?;
         let mut records = stream.alloc_zeros::<i64>(2 * STEP_WORDS)?;
-        let read_rank = |gpu: &DeviceHead, rows: &[i16]| -> Result<Vec<Rank>> {
-            let raw = stream.clone_dtoh(&gpu.dots)?;
-            verify_dots(&head, rows, &raw)?;
-            Ok(raw
-                .chunks_exact(WIDTH)
-                .take(2)
-                .enumerate()
-                .map(|(k, raw)| {
-                    rank(
-                        raw,
-                        &head.eligibility[k * WIDTH..(k + 1) * WIDTH],
-                        base,
-                        head.targets[k] as usize,
-                    )
+        let read_rank = |device: &mut DeviceHead, rows: &[i16]| -> Result<Vec<Rank>> {
+            (0..head.targets.len())
+                .map(|sample| {
+                    frozen_rank(&stream, &score_kernel, device, &head, sample, Some(rows))
                 })
-                .collect())
+                .collect()
         };
-        gpu.score(&stream, &score_kernel, 0, 3)?;
-        let before = read_rank(&gpu, &rows)?;
+        let before = read_rank(&mut gpu, &rows)?;
         ensure(
-            before
+            before[..2]
                 .iter()
                 .all(|r| r.rank == 2 && r.rival_row == base + 2),
             "planted rows should initially lose",
         )?;
         for sample in 0..2 {
-            gpu.score(&stream, &score_kernel, sample, 1)?;
+            gpu.score(&stream, &score_kernel, sample)?;
             gpu.update(&stream, &update_kernel, &mut records, sample, sample)?;
         }
-        gpu.score(&stream, &score_kernel, 0, 3)?;
         let fitted = stream.clone_dtoh(&gpu.rows)?;
-        let after = read_rank(&gpu, &fitted)?;
+        let after = read_rank(&mut gpu, &fitted)?;
         let update = stream.clone_dtoh(&records)?;
         ensure(
-            after
+            after[..2]
                 .iter()
                 .all(|r| r.rank == 1 && r.ties == 0 && r.target_score - r.rival_score >= MARGIN),
             "planted rows failed strict margin",
@@ -357,7 +369,7 @@ pub fn planted() -> Result<()> {
             "planted exact rival movement differed",
         )?;
         result.push(
-            json!({"base":base,"before":before,"after":after,"conflicts":collisions,
+            json!({"base":base,"before":&before[..2],"after":&after[..2],"conflicts":collisions,
             "step_words":update}),
         );
     }

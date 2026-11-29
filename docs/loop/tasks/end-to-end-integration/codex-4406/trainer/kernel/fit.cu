@@ -27,22 +27,21 @@ __device__ i64 sum_block(i64 value, i64* shared) {
 
 extern "C" __global__ void score_candidates(
     const int16_t* rows, const int* features, const int* bases,
-    i64* dots, int dim, int first
+    i64* dots, int dim, int sample
 ) {
     __shared__ i64 sums[threads];
-    int sample = first + blockIdx.y;
     const int16_t* row = rows + (bases[sample] + blockIdx.x) * dim;
     const int* h = features + sample * dim;
     i64 raw = 0;
     for (int d = threadIdx.x; d < dim; d += threads) raw += i64(h[d]) * row[d];
     raw = sum_block(raw, sums);
-    if (threadIdx.x == 0) dots[sample * width + blockIdx.x] = raw;
+    if (threadIdx.x == 0) dots[blockIdx.x] = raw;
 }
 
 extern "C" __global__ void fit_target(
     int16_t* rows, const int* features, const int* bases,
     const int* targets, const int* eligibility, const int* peak,
-    const i64* dots, i64* records,
+    const i64* raw, i64* online_dots, i64* records,
     int dim, int shift, int clamp, int sample, int offset
 ) {
     __shared__ i64 sums[threads];
@@ -50,7 +49,7 @@ extern "C" __global__ void fit_target(
     const int lane = threadIdx.x;
     const int base = bases[sample];
     const int target = targets[sample];
-    const i64* raw = dots + sample * width;
+    if (lane < width) online_dots[sample * width + lane] = raw[lane];
     const int target_score = score_q15(raw[target], shift, clamp);
     const int* h = features + sample * dim;
     const int h_peak = peak[sample];

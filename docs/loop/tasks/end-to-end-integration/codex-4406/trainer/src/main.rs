@@ -23,7 +23,7 @@ const STEP_WORDS: usize = 14;
 // UORBFY04 v1: magic, version plus six config u32s, loss/band header,
 // loss parameter, step and seed.
 const HEADER: usize = 8 + 7 * 4 + 4 + 4 + 8 + 8;
-const FITTER_REVISION: &str = "wire-audit-v2";
+const FITTER_REVISION: &str = "single-election-v3";
 
 #[derive(Deserialize)]
 struct Feature {
