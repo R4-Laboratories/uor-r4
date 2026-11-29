@@ -2,7 +2,7 @@
 
 Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end-integration.md). References #176 and #24.
 
-- **Charter, read first.** [claude] The model this unit trained runs two hand-written dense loops, in its output head and in its memory route. CHARTER §3.3 bans dense matrix multiplication "including wrappers and hand loops". [codex] found the loops on 29 November 2026, while this unit's last arm was training. **Every result below is diagnostic only**: none supports a milestone, a Gate 1 qualification or a mechanism claim (ORDER Amendment 4).
+- **Charter, read first.** [claude] The model this unit trained runs two hand-written dense loops, in its output head and in its memory route. CHARTER §3.3 bans dense matrix multiplication "including wrappers and hand loops". [codex] found the loops on 29 November 2026, while this unit's last arm was training. Whether the loops break §3.3 is the owner's ruling; until the owner rules, [claude] treats them as inside the ban. **Every result below is diagnostic only**: none supports a milestone, a Gate 1 qualification or a mechanism claim (ORDER Amendment 4).
 - **What this unit is.** [claude] The second step of the `antigravity` handoff of 28 November 2026: train the three fixes its X-ray pointed to, under a pre-registered sheet with a non-author fitness review, and read them against the five Gate 1 bars. The fixes are multi-timescale carry retention (octave bands), the frequency-balanced vocabulary table, and the memory budget moved into depth (`L=8` and `L=10` at `D=1024`).
 - **Two runs.** [claude] A pilot of two arms on `250M` tokens ([sheet](SHEET.md)), and a full-`TRAIN` run of six arms on `735M` tokens each ([sheet](full/SHEET.md)). One seed per arm (`20261128`).
 - **Result in one line.** [claude] No arm clears Gate 1. Every finished arm gives `0` of `256` complete correct replies on `m2-fresh256`, as do both of its controls. The M2 headline does not move. The one-shot sealed `DEV-test` read (Gate 2) was not run, and `dev-test.*` was never opened or copied to a pod.
@@ -12,7 +12,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 
 **Before the numbered list: the model and CHARTER §3.3.** [claude]
 
-- **Output head.** `block_head_dots_64` multiplies each of `64` learned rows by all `1,024` coordinates of the state and sums. It runs twice per token, for the coarse cell and for the fine slot: `131,072` multiply-adds.
+- **Output head.** `block_head_dots_64` multiplies each of `64` learned rows by all `1,024` coordinates of the state and sums. The training forward runs it twice per token, for the coarse cell and for the fine slot: `131,072` multiply-adds. The evaluation kernel runs it a third time on a token whose best coarse cell is not the target's (`196,608` on such a token).
 - **Memory route.** `block_pkm_head_route` multiplies each learned sub-key row by `64` coordinates and sums, in two key banks per memory head. Per token that is `98,304` multiply-adds at six layers, `65,536` at eight and `81,920` at ten.
 - **Whose code.** Both functions are byte-identical to the `antigravity-7` trainer's. This unit did not write them, and it trained, evaluated, X-rayed and benched every arm with them. The CPU path computes the same head scores (`head_dot_q15` in the shared crate).
 - **How it was found.** [codex] reported it in `codex-4413/DIAGNOSTIC-SCOPE.md`. [claude] confirmed both loops in this unit's trainer copy on 29 November at about 19:15 UTC, when only arm `fd` was still training.
@@ -242,7 +242,7 @@ Each finished arm's CPU spot check is `0` diffs at every stage. Its M1 replay of
 9. **The head and the memory route under CHARTER §3.3.** [claude]
    - A next unit on this model needs the owner's ruling, or a replacement of both loops. The replacement has to keep the head's two-step choice (`64` coarse cells, then `64` fine slots) without multiplying learned rows by the whole state.
    - A search of the trainer's kernel file for multiply-and-accumulate lines finds `7`, in `4` functions: the two loops above, and the `8`-tap shift mix at three training sites and one evaluation site. In the shift mix each coordinate sums eight products with its own history and reads no other coordinate. [claude] lists it and does not classify it.
-   - The search finds accumulate lines only. The butterfly, the rotors and ReGLU are written another way and were not read against §3.3. A read of the whole V4 forward path against §3.1 to §3.3 is NOT_RUN here.
+   - The search matches one written form only (`acc += a * b` on 64-bit integers). It does not match, for example, the weighted sum of the four retrieved value rows in `block_mhpkm_read_v4` (line `830`), which reads four rows chosen by the route and not a whole learned table. The butterfly, the rotors and ReGLU are written another way and were not read against §3.3. A read of the whole V4 forward path against §3.1 to §3.3 is NOT_RUN here.
    - The `antigravity-7` trainer has the same two functions, and so do [codex]'s units on the frozen V4 model.
 
 ## Plain summary
