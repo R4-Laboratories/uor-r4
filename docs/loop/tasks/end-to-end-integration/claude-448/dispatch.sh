@@ -25,7 +25,9 @@ fi
 export PATH="/usr/local/cuda/bin:$PATH"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CRATE_DIR="$SCRIPT_DIR/butterfly-v4"
-TARGET_DIR="${CARGO_TARGET_DIR:-/workspace/bfy-v4-target}"
+# This script's own build folder: the stale-build delete below must never touch a folder another
+# session builds into.
+TARGET_DIR="${CARGO_TARGET_DIR:-/workspace/claude-448-target}"
 export CARGO_TARGET_DIR="$TARGET_DIR"
 mkdir -p "$OUT_DIR/audit" "$OUT_DIR/evidence" "$OUT_DIR/artifacts"
 
@@ -231,6 +233,8 @@ run_arm_b() {
 # It proves on the real model and data that band code 0 changes nothing. Fail-closed.
 EXPECT_STAGE0='[v4 stage 0] chat-v0-p2=4920893 E1_all=7362138 E1_nov=4675180 params=10863104 bytes=21734468 D=1024 L=6 ReGLU=4 H=8 sk=16'
 EXPECT_STEP100='100/1013 gstep=100] win_loss_q15=1154802 st_loss_q15=1154802 '
+# The control reached its step-100 line about 16 minutes after start on an RTX 5090.
+PREFIX_DEADLINE_S="${UOR_448_PREFIX_DEADLINE_S:-3600}"
 
 run_band0_prefix() {
   local DEV="$1"
@@ -245,9 +249,17 @@ run_band0_prefix() {
     --out-ckpt "$OUT_DIR/prefix/unused.uorbfy04" \
     --out-report "$OUT_DIR/prefix/unused_report.json" > "$LOG" 2>&1 &
   local PFX_PID=$!
+  local T0=$SECONDS
   until grep -q 'gstep=100\]' "$LOG"; do
     if ! kill -0 "$PFX_PID" 2>/dev/null; then
       echo "FATAL: band-off prefix exited before step 100" >&2
+      tail -n 20 "$LOG" >&2
+      return 1
+    fi
+    if (( SECONDS - T0 > PREFIX_DEADLINE_S )); then
+      echo "FATAL: band-off prefix printed no step-100 line within ${PREFIX_DEADLINE_S} s" >&2
+      kill "$PFX_PID" 2>/dev/null || true
+      wait "$PFX_PID" 2>/dev/null || true
       tail -n 20 "$LOG" >&2
       return 1
     fi
@@ -299,17 +311,21 @@ fi
 echo "=== Sealing receipts.sha256 ==="
 (
   cd "$OUT_DIR"
-  sha256sum \
-    evidence/finite.json \
-    evidence/gate1_audit.json \
-    evidence/band0_prefix.log \
-    evidence/v4_d1024_l6_reglu4_h8sk16_band1_replay_fixture.json \
-    evidence/v4_d1024_l6_reglu4_h8sk16_band1_report.json \
-    evidence/v4_d1024_l8_reglu4_h8sk8_band1_replay_fixture.json \
-    evidence/v4_d1024_l8_reglu4_h8sk8_band1_report.json \
-    artifacts/v4_d1024_l6_reglu4_h8sk16_band1.uorbfy04 \
-    artifacts/v4_d1024_l8_reglu4_h8sk8_band1.uorbfy04 \
-    > receipts.sha256
+  SEALED=(
+    evidence/finite.json
+    evidence/gate1_audit.json
+    evidence/band0_prefix.log
+    evidence/v4_d1024_l6_reglu4_h8sk16_band1_replay_fixture.json
+    evidence/v4_d1024_l6_reglu4_h8sk16_band1_report.json
+    evidence/v4_d1024_l8_reglu4_h8sk8_band1_replay_fixture.json
+    evidence/v4_d1024_l8_reglu4_h8sk8_band1_report.json
+    artifacts/v4_d1024_l6_reglu4_h8sk16_band1.uorbfy04
+    artifacts/v4_d1024_l8_reglu4_h8sk8_band1.uorbfy04
+  )
+  for ARM_LOG in gpu0.log gpu1.log; do
+    if [[ -f "$ARM_LOG" ]]; then SEALED+=("$ARM_LOG"); fi
+  done
+  sha256sum "${SEALED[@]}" > receipts.sha256
   sha256sum -c receipts.sha256
 )
 echo "CLAUDE_448_COMPLETE: $OUT_DIR"
