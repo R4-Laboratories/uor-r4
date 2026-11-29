@@ -24,3 +24,9 @@ cargo test --locked --offline --manifest-path Cargo.toml
 cargo run --release --locked --offline --manifest-path Cargo.toml -- \
   "$stage/train-v1/aligned.jsonl" "$stage/train-v1/exchanged.jsonl"
 ```
+
+## [codex] Time and board power on the owned Wick RTX 4090
+
+[codex] On an observed 2,522-second training interval per fit, write processed 902,946 causal lane transitions (358/s) and query processed 900,552 (357/s). That is 8.12 and 8.09 supervised answer IDs/s, including EOS. The samples cover completed steps 6 through 759 and 8 through 759 respectively. Rates count updates after the first sample through the last sample; both fits subsequently completed all 768 updates. Neither interval includes ordinary generation or parity checking. [Observed rates](observed-rates.json)
+
+[codex] Each interval has 85 NVIDIA board-power samples about 30 seconds apart. Trapezoidal integration gives approximately 58.2 Wh for write and 60.3 Wh for query during the measured intervals, with average board draws of 83.1 and 86.1 W. Maximum sampled device memory use was 812 MiB on each fit. These are sampled GPU measurements. Host power, peak allocation between samples, cooling load and electricity charges were unmeasured. The jobs incurred zero rental charges. A second integration from the original clock fields reproduced the two energy estimates. The private telemetry snapshot and step-ledger bindings are preserved in Wick stage `observed-train-rate.UBP7j9V8`, member-manifest SHA-256 `b2269926d58cbb3779728fcf9aa8875cb7042fb55f2b73f93b7da58eba3340f1`.
