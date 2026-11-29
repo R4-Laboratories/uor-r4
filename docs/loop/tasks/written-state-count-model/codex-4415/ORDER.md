@@ -1,6 +1,6 @@
 # [codex] Can counts over a longer context beat the trained geometric state at equal bytes?
 
-Lab: codex. Item: [written-state-count-model](../../../../roadmap/items/written-state-count-model.md), #176, supporting the grounded reply item #73. Base cfcdfebd944ab6bf864299d6ff947d532acf72dd.
+Lab: codex. Item: [written-state-count-model](../../../../roadmap/items/written-state-count-model.md), #174, supporting the grounded reply item #73. Base cfcdfebd944ab6bf864299d6ff947d532acf72dd.
 
 [codex] The [preceding ordinary result](../../m2-train-grounded-replies/codex-4414/REPORT.md) gives exact frozen, zero, geometric and ordered signed-margin weights on two reopened TRAIN articles. Both fitted geometric heads and both ordered controls missed every complete answer. Here the comparator counts observed next tokens at orders 1, 4, 202 and 289. The two long orders can include distant edited facts on some of these inputs. Hash collisions share counters. Four banks of 64 unsigned 16-bit counters, the state binding, format and checksum take 584 bytes, exactly the size of each previous trained attachment.
 
