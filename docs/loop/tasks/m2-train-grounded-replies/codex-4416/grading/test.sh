@@ -20,4 +20,8 @@ raw=$(jq -c '.[0].candidates[0].address[2]=1' <<<"$clean")
 if run >/dev/null 2>&1; then exit 1; fi
 raw=$(jq -c '.[1].best_score=3' <<<"$clean")
 if run >/dev/null 2>&1; then exit 1; fi
+raw=$clean
+raw=$(jq -c '.[0].candidates[0].address=[11,317,1]' <<<"$raw")
+fields=$(jq -c '.[0].addresses[0]=[11,317,1]' <<<"$fields")
+if run >/dev/null 2>&1; then exit 1; fi
 echo 'Strict source, explicit NoSource, same-ID wrong site, abstention, forged address and score checked.'
