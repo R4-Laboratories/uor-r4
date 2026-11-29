@@ -6,6 +6,10 @@ export LC_ALL=C
 fail() { printf '4388 fit: %s\n' "$*" >&2; exit 1; }
 hash() { sha256sum "$1" | cut -d' ' -f1; }
 file() { [[ -f $1 && ! -L $1 ]] || fail "invalid file: $1"; }
+absolute_file() {
+    file "$1"
+    realpath -e "$1"
+}
 pin() {
     file "$2"
     [[ $1 =~ ^[a-f0-9]{64}$ && $(hash "$2") == "$1" ]] || fail "hash mismatch: $2"
@@ -138,6 +142,8 @@ finite() (
     cd "$attempt"
     "$bin/oracle" fixture prior
     "$bin/reference" fixture prior/input.tsv data
+    relative_fixture=$(absolute_file data/joined.bin)
+    (cd prior; cmp "$relative_fixture" ../data/joined.bin)
     "$bin/continuation" data/joined.bin data/left.bin data/right.bin
     for f in left right joined shard-0 shard-1; do
         active
@@ -201,8 +207,8 @@ esac
 
 [[ ! -L $2 && ! -L $5 ]] || fail 'symlink input or output root'
 input=$(realpath -e "$2")
-tape=$3
-tokenizer=$4
+tape=$(absolute_file "$3")
+tokenizer=$(absolute_file "$4")
 out=$(realpath -m "$5")
 bin=$(realpath -e "$6")
 bin_pin=$7

@@ -73,3 +73,19 @@ cmp SEALED ../COMPLETE
 printf '%s  members.sha256\n' "$(cat SEALED)" | sha256sum --strict -c -
 sha256sum --strict -c members.sha256
 ```
+
+On the verified raw Wick copy, `fit/summarize-shard-times.sh VERIFIED_FIT_ROOT`
+sums the shard executable's diagnostic timings in microseconds. It requires
+all 1,920 shard logs and all 17,280 depth rows to agree with the sealed work
+list. These are sums of instrumented intervals. They include the operator's
+allocation, copies, synchronizations and file work where those actions fall
+within each named interval.
+
+The first full physical merge and its independent audits completed before
+publication stopped on a relative tokenizer path. The recorded attempt and
+its exit status are retained. The task-specific `finalize-recovery.sh`
+authenticates those exact retained outputs, reruns the host mass and rank
+audits during preflight, and binds the separate finalize authorization.
+After that authorization it stages the retained bytes by hardlink, loads
+the pinned tokenizer by absolute path, and runs the three cold comparisons
+before publication. It does no shard aggregation or global merge.
