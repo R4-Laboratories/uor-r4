@@ -26,8 +26,8 @@ export PATH="/usr/local/cuda/bin:$PATH"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CRATE_DIR="$SCRIPT_DIR/butterfly-v4"
 # This script's own build folder: the stale-build delete below must never touch a folder another
-# session builds into.
-TARGET_DIR="${CARGO_TARGET_DIR:-/workspace/claude-448-target}"
+# session builds into, so an inherited CARGO_TARGET_DIR is not used.
+TARGET_DIR="${UOR_448_TARGET_DIR:-/workspace/claude-448-target}"
 export CARGO_TARGET_DIR="$TARGET_DIR"
 mkdir -p "$OUT_DIR/audit" "$OUT_DIR/evidence" "$OUT_DIR/artifacts"
 
