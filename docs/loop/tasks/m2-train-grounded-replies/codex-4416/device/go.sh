@@ -19,7 +19,7 @@ add() { inputs=$(jq -c --arg k "$1" --argjson p "$(pin "$2")" '.+{($k):$p}' <<<"
 if [[ $phase != finite ]]; then
   finite=$(pin "$4/members.sha256")
   add artifact "$root/20261126-antigravity-p4-qual-r2/artifacts/p4.d11"
-  add tokenizer "$root/codex-4395-full-reply.BU5MmM4b/dispatch/inputs/tokenizer.json"
+  add tokenizer "$root/20261128-codex-lexical-transfer/portable/inputs/tokenizer.json"
   add packet_members "$packet/PACKET.sha256"
   add fit_blind "$packet/packet/fit.input.jsonl"
   if [[ $phase == train ]]; then
