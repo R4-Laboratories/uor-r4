@@ -8,7 +8,7 @@ def valid_field:
   (reduce $a[:-1][] as $v ({ok:true,idx:0,seen:{}};
     ($v[1]|tostring) as $id | (.seen[$id]//0) as $ordinal |
     .ok = (.ok and ($v|type)=="array" and ($v|length)==3 and
-           all($v[];integer and .>=0) and $v[1]<4096 and $v[0]<2048 and
+           all($v[];integer and .>=0) and $v[1]>=2 and $v[1]<4096 and $v[0]<2048 and
            $v[0]==$a[0][0]+.idx and $v[2]==$ordinal) |
     .idx+=1 | .seen[$id]=($ordinal+1)) | .ok);
 def common_length($a;$b):

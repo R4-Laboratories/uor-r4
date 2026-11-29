@@ -17,11 +17,6 @@ call_client() {
     return 1
   fi
 }
-if [[ ${1:-} == --worker ]]; then
-  [[ $# == 3 && -d $out/input ]]
-  call_client "$2" "$3"
-  exit
-fi
 [[ $# == 2 ]] || { echo 'capture.sh GO.json EXPECTED_GO_SHA256' >&2; exit 2; }
 go=$(realpath "$1")
 export go
@@ -54,7 +49,17 @@ done < "$blind"
 for arm in frozen zero aligned-441600 exchanged-441600 aligned-441601 exchanged-441601; do
   mkdir "$out/$arm"
   awk '/^MemAvailable:/ {found=1; if ($2<12582912) exit 1} END {if (!found) exit 1}' /proc/meminfo
-  jq -r '.id' "$blind" | xargs -r -n 1 -P 2 "$here/capture.sh" --worker "$arm"
+  mapfile -t ids < <(jq -r '.id' "$blind")
+  for ((i=0; i<${#ids[@]}; i+=2)); do
+    call_client "$arm" "${ids[i]}" &
+    first=$!
+    call_client "$arm" "${ids[i+1]}" &
+    second=$!
+    rc=0
+    wait "$first" || rc=1
+    wait "$second" || rc=1
+    [[ $rc == 0 ]] || exit 1
+  done
 done
 (cd "$out" && find . -type f ! -name members.sha256 -print0 | sort -z | xargs -0 sha256sum > members.sha256 && sha256sum --strict --status -c members.sha256)
 sha256sum "$out/members.sha256"
