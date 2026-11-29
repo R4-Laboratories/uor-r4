@@ -19,7 +19,9 @@ case "$phase" in
 finite)
     [[ $# == 4 && $(basename "$out") == codex-4418-writer-finite-* ]]
     jq -n --arg uuid "$uuid" --arg out "$out" --argjson stage "$stage" --argjson p4 "$p" '{
-        schema:"uor-r4.4418-source-writer-finite-go/1",decision:"GO",author:"codex",issued_by:"codex",
+        schema:"uor-r4.4418-source-writer-finite-go/1",decision:"GO",scope:"source-writer-physical-finite-only",author:"codex",issued_by:"codex",
+        order_sha256:"c09344d9305791f044e5cacd0699dc86c50082d7557457a3aaf471ad637657e6",
+        sheet_sha256:"c0f21e92a497431bb6b8f3c50ee724ffd0240acfc4f78da9f1c8f2c8657e6844",
         gpu_uuid_hex:$uuid,out:$out,stage_members:$stage,p4:$p4}'
     ;;
 fit)

@@ -26,6 +26,9 @@ use uor_r4_integer::{
 };
 
 const ARTIFACT: &str = "e0ffbba19deb34df085d002c1062dd43e88adf98a2aac6aa81d469ab98507776";
+const SCOPE: &str = "source-writer-physical-finite-only";
+const ORDER_SHA: &str = "c09344d9305791f044e5cacd0699dc86c50082d7557457a3aaf471ad637657e6";
+const SHEET_SHA: &str = "c0f21e92a497431bb6b8f3c50ee724ffd0240acfc4f78da9f1c8f2c8657e6844";
 const STATE: &str = "368033364f68ec16523735adf71b036b56902c5a9e9a816e6146a85a2874e778";
 const TOKENIZER: &str = "a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377";
 
@@ -34,8 +37,11 @@ const TOKENIZER: &str = "a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a
 struct Go {
     schema: String,
     decision: String,
+    scope: String,
     author: String,
     issued_by: String,
+    order_sha256: String,
+    sheet_sha256: String,
     stage_members: Pin,
     p4: Pin,
     gpu_uuid_hex: String,
@@ -46,6 +52,7 @@ struct Go {
 struct Fit {
     schema: String,
     disposition: String,
+    scope: String,
     reviewer: String,
     go: Pin,
     stage_members: Pin,
@@ -89,6 +96,9 @@ pub fn released_finite(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &st
     need(
         go.schema == "uor-r4.4418-source-writer-finite-go/1"
             && go.decision == "GO"
+            && go.scope == SCOPE
+            && go.order_sha256 == ORDER_SHA
+            && go.sheet_sha256 == SHEET_SHA
             && go.p4.sha256 == ARTIFACT
             && go.gpu_uuid_hex.len() == 32
             && go
@@ -99,6 +109,7 @@ pub fn released_finite(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &st
             && !go.issued_by.trim().is_empty()
             && fit.schema == "uor-r4.4418-source-writer-finite-fit/1"
             && fit.disposition == "PASS"
+            && fit.scope == SCOPE
             && fit.go == go_pin
             && fit.stage_members == go.stage_members
             && !fit.reviewer.trim().is_empty()

@@ -479,48 +479,117 @@ pub fn finite(context: &Arc<CudaContext>) -> Result<()> {
         return Err(fail("finite opposite signed reversal failed"));
     }
 
-    let source_carries = [0x1111, 0];
-    let source_routes = [1, 2];
+    let source_carries = [0x1111];
+    let source_routes = [1];
+    let source_capture = gpu.capture(&prefixes[..1], &priors[..PRIOR_WORDS])?;
     let source_masked = gpu.evaluate_source(
-        &capture,
-        Some(&[11, 11]),
+        &source_capture,
+        Some(&[11]),
         Mode::SourceMasked,
         &zero,
         &source_carries,
         &source_routes,
     )?;
     let source_fit = gpu.fit_source(
-        &capture,
-        &[11, 11],
-        &[vec![0, 1]],
+        &source_capture,
+        &[11],
+        &[vec![0]],
         Mode::SourceExposed,
         &source_carries,
         &source_routes,
     )?;
     let source_learned = gpu.evaluate_source(
-        &capture,
-        Some(&[11, 11]),
+        &source_capture,
+        Some(&[11]),
         Mode::SourceExposed,
         &source_fit.weights,
         &source_carries,
         &source_routes,
     )?;
-    let current = capture.features()[0].carry_code as u16;
-    if source_masked[0].applied_carry != u32::from(current)
-        || source_learned[0].applied_carry
-            != u32::from(source_transport_carry(source_carries[0], current))
-        || source_learned[1].applied_carry != capture.features()[1].carry_code
-        || source_learned[0].source_route != 1
-        || source_learned[1].source_route != 2
-        || source_learned[0].token != 11
-        || source_fit.weights.iter().all(|&word| word == 0)
-        || source_fit.epochs[0].source_routes != 1
-        || source_fit.epochs[0].no_source_routes != 1
-        || source_fit.epochs[0].inconclusive_routes != 0
-        || source_fit.epochs[0].exposed_rows != 2
-        || source_fit.epochs[0].masked_rows != 0
-    {
-        return Err(fail("finite source transport or learning control failed"));
+    let neutral_capture = gpu.capture(&prefixes[1..], &priors[PRIOR_WORDS..])?;
+    let neutral_fit = gpu.fit_source(
+        &neutral_capture,
+        &[11],
+        &[vec![0]],
+        Mode::SourceExposed,
+        &[0],
+        &[2],
+    )?;
+    let neutral = gpu.evaluate_source(
+        &neutral_capture,
+        Some(&[11]),
+        Mode::SourceExposed,
+        &neutral_fit.weights,
+        &[0],
+        &[2],
+    )?;
+    // Preserve the original two-row contradictory fixture as an explicit
+    // interference control. Source transport swaps bank-0 slots 0/16 while
+    // the neutral row retains them; the second row therefore reverses the
+    // first update with the exact minimal margin step two.
+    let mixed_fit = gpu.fit_source(
+        &capture,
+        &[11, 11],
+        &[vec![0, 1]],
+        Mode::SourceExposed,
+        &[0x1111, 0],
+        &[1, 2],
+    )?;
+    let mixed = gpu.evaluate_source(
+        &capture,
+        Some(&[11, 11]),
+        Mode::SourceExposed,
+        &mixed_fit.weights,
+        &[0x1111, 0],
+        &[1, 2],
+    )?;
+    let mut source_expected = [0i16; WEIGHT_WORDS];
+    source_expected[0] = 1;
+    source_expected[16] = -1;
+    let mut neutral_expected = [0i16; WEIGHT_WORDS];
+    neutral_expected[0] = -1;
+    neutral_expected[16] = 1;
+    let current = source_capture.features()[0].carry_code as u16;
+    let effective = source_transport_carry(source_carries[0], current);
+    let source_ok = source_masked[0].applied_carry == u32::from(current)
+        && source_learned[0].applied_carry == u32::from(effective)
+        && source_learned[0].source_route == 1
+        && source_learned[0].token == 11
+        && source_fit.weights.iter().any(|&word| word != 0)
+        && source_fit.epochs[0].source_routes == 1
+        && source_fit.epochs[0].no_source_routes == 0
+        && source_fit.epochs[0].inconclusive_routes == 0
+        && source_fit.epochs[0].exposed_rows == 1
+        && source_fit.epochs[0].masked_rows == 0
+        && source_fit.weights == source_expected;
+    let neutral_ok = neutral[0].applied_carry == neutral_capture.features()[0].carry_code
+        && neutral[0].source_route == 2
+        && neutral_fit.epochs[0].source_routes == 0
+        && neutral_fit.epochs[0].no_source_routes == 1
+        && neutral_fit.epochs[0].inconclusive_routes == 0
+        && neutral_fit.epochs[0].exposed_rows == 1
+        && neutral_fit.epochs[0].masked_rows == 0
+        && neutral_fit.weights == neutral_expected;
+    let mixed_ok = mixed[0].token == 10
+        && mixed[1].token == 11
+        && mixed_fit.weights == neutral_expected
+        && mixed_fit.epochs[0].source_routes == 1
+        && mixed_fit.epochs[0].no_source_routes == 1
+        && mixed_fit.epochs[0].updates == 2
+        && mixed_fit.epochs[0].failed_margin == 0;
+    if !source_ok || !neutral_ok || !mixed_ok {
+        return Err(fail(format!(
+            "finite source differential failed: current={current:#06x} source={:#06x} effective={effective:#06x} masked_applied={} exposed={{token:{},route:{},applied:{},gold_rank:{},rival:{}}} source_epoch={:?} source_nonzero={} neutral={{route:{},carry:{},applied:{}}} neutral_epoch={:?} mixed={{tokens:[{},{}],epoch:{:?},word0:{},word16:{}}}",
+            source_carries[0], source_masked[0].applied_carry,
+            source_learned[0].token, source_learned[0].source_route,
+            source_learned[0].applied_carry, source_learned[0].gold_rank,
+            source_learned[0].rival, source_fit.epochs[0],
+            source_fit.weights.iter().filter(|&&word| word != 0).count(),
+            neutral[0].source_route, neutral[0].carry_code, neutral[0].applied_carry,
+            neutral_fit.epochs[0],
+            mixed[0].token, mixed[1].token, mixed_fit.epochs[0],
+            mixed_fit.weights[0], mixed_fit.weights[16],
+        )));
     }
 
     let mut swapped_priors = priors[..PRIOR_WORDS].to_vec();
