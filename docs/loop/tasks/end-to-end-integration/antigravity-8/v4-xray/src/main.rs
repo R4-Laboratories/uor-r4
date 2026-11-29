@@ -583,8 +583,9 @@ struct RecScore {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum StateCut {
     None,
-    /// Zero every layer's S3 carry: the 7 shift-mix taps per layer are the only path left from
-    /// earlier tokens.
+    /// Zero every layer's S3 carry: the shift-mix taps (the last 7 inputs each layer keeps) are
+    /// the only path left from earlier tokens. Taps stack across layers, so the reach is up to
+    /// 7 tokens per layer, not 7 tokens.
     Carry,
     /// Zero the carry and the shift-mix history: no path from any earlier token is left.
     CarryAndShiftHist,
@@ -823,8 +824,8 @@ fn mechanism_ablations(
         ),
         (
             // Weights untouched; every layer's carry is zeroed before each token. The S3 block
-            // still writes the current token; earlier tokens reach it only through the 7
-            // shift-mix taps per layer.
+            // still writes the current token; earlier tokens reach it only through the shift-mix
+            // taps (7 per layer, stacked across layers: a reach of up to 7 tokens per layer).
             "zero_carry_each_token",
             Box::new(|_m: &mut ButterflyV4Model| {}),
             StateCut::Carry,
@@ -1319,7 +1320,7 @@ fn field_definitions() -> Value {
         "gold_eos": "records whose gold end-of-answer token falls inside the scored span, and how many the model ranks first there",
         "ablation.no_cross_token_path": "true when the edit leaves no path from earlier tokens; the tool refuses to write a report unless shuf_delta is exactly 0 on such a row",
         "ablation.zero_s3_block_output": "value_out diag zeroed: the whole S3 block output is 0, which removes every path from earlier tokens and the current token's own S3 write; not a carry-only ablation",
-        "ablation.zero_carry_each_token": "weights untouched, carry zeroed before each token: no memory beyond the 7 shift-mix taps per layer",
+        "ablation.zero_carry_each_token": "weights untouched, carry zeroed before each token: the only memory left is the shift-mix taps, the last 7 inputs each layer keeps; taps stack across layers, so earlier tokens still reach up to 7 tokens per layer back (7 x layers in total)",
         "ablation.zero_carry_and_shift_hist_each_token": "weights untouched, carry and shift-mix history zeroed before each token: current token only",
         "activation_census.population": "the first records_sampled DEV-tune records, at most 256 tokens each; every traced token's final hidden vectors are compared with ButterflyV4Model::step and a mismatch aborts the run, so instrument_parity_diffs is 0 by construction",
         "activation_census.rms_fields": "s3_out_rms, ffn_out_rms, pkm_out_rms, resid_x_rms, final_h_norm_rms and the head_proj deltas are means over traced tokens of each token's floored RMS, not pooled RMS; all but resid_x_rms are taken before the residual add",
@@ -1459,8 +1460,11 @@ fn run_horizon(args: &[String]) -> Res<()> {
         };
         let ans_e = raw_ans_e.min(ans_s + 256).min(rec.tokens.len());
         let donor = &recs[(idx + n / 2) % n];
-        let donor_first = donor.mask.iter().position(|&mv| mv != 0).unwrap_or(donor.tokens.len());
-        if donor_first == 0 || ans_e <= ans_s {
+        // One boundary rule for both prompts: the tokens before the first answer span.
+        let Some((donor_first, _)) = first_ans_span(&donor.mask) else {
+            continue;
+        };
+        if ans_e <= ans_s {
             continue;
         }
         let mut s_true = prep.new_session();
@@ -1567,6 +1571,49 @@ mod horizon_tests {
         assert_eq!(carry_divergence_pm(&a, &same), vec![0, 0]);
         assert_eq!(carry_divergence_pm(&a, &disjoint), vec![1000, 0]);
         assert_eq!(carry_divergence_pm(&a, &opposite), vec![2000, 0]);
+    }
+
+    /// The row flagged `no_cross_token_path` rests on this: with the carry and the shift-mix
+    /// history zeroed before every token, the state after a token does not depend on what came
+    /// before it. The two weaker settings must still show the history, or the test proves nothing.
+    #[test]
+    fn full_state_cut_leaves_no_path_from_earlier_tokens() {
+        use uor_r4_native_vector::butterfly_rotor::LossKind;
+        use uor_r4_native_vector::butterfly_rotor_v4::ButterflyV4Config;
+        let cfg = ButterflyV4Config {
+            vocab: 256,
+            dim: 32,
+            layers: 2,
+            reglu_branches: 2,
+            pkm_heads: 4,
+            pkm_sub_keys: 4,
+            loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
+            seed: 99,
+        };
+        let mut m = ButterflyV4Model::new(cfg).unwrap();
+        // A fresh model starts with shift-mix taps 1..7 at zero. Give them weight, so the
+        // shift-mix history is a live path that the cut has to close.
+        let d = m.cfg.dim;
+        for l in &mut m.layers {
+            l.shift_mix_q15[d..].fill(4096);
+        }
+        let prep = ButterflyV4Prepared::from_model(&m).unwrap();
+        let state_after = |history: &[u16], cut: StateCut| {
+            let mut s = prep.new_session();
+            for &tok in history.iter().chain(&[42u16]) {
+                apply_state_cut(&mut s, cut);
+                let _ = prep.step_greedy(tok, &mut s).unwrap();
+            }
+            (s.last_hidden_coarse_q15().to_vec(), s.last_hidden_fine_q15().to_vec())
+        };
+        let a: [u16; 9] = [5, 12, 33, 7, 19, 3, 88, 140, 201];
+        let b: [u16; 9] = [9, 250, 1, 64, 2, 77, 13, 21, 6];
+        assert_eq!(
+            state_after(&a, StateCut::CarryAndShiftHist),
+            state_after(&b, StateCut::CarryAndShiftHist)
+        );
+        assert_ne!(state_after(&a, StateCut::Carry), state_after(&b, StateCut::Carry));
+        assert_ne!(state_after(&a, StateCut::None), state_after(&b, StateCut::None));
     }
 }
 

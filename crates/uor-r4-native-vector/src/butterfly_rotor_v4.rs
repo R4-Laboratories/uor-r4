@@ -2522,11 +2522,13 @@ impl PreparedButterflyV4 {
     #[inline(never)]
     fn forward_inplace_with_norm(&self, x: &mut [i32], norm2: u64, max_abs: u32) {
         // Exact orthogonal norm bound: each lifting stage is an SO(2) Givens rotation
-        // (`||[a2,b1]||_2 == ||[a,b]||_2` up to `<= 2` LSB/stage), so for the `S <= 16` stages
-        // that `x.len() <= 65536` allows and `||x||_2 <= ACT_CLAMP / 2 = 2,097,152`, every
-        // intermediate stays bounded by about `sqrt(2) * 1.0012 * 2,097,152 + 75 = 2,969,642`,
-        // more than 1.2M below `ACT_CLAMP (4,194,304)`, and never clamps — run the pure
-        // unclamped NEON loop directly.
+        // (`||[a2,b1]||_2 == ||[a,b]||_2` up to `<= 2` LSB/stage). For `S <= 12` stages and
+        // `||x||_2 <= ACT_CLAMP / 2 = 2,097,152`, every intermediate stays bounded by about
+        // `sqrt(2) * 1.0012 * 2,097,152 + 75`, which is below `2,969,500` and more than 1.2M
+        // below `ACT_CLAMP (4,194,304)`, so nothing clamps — run the pure unclamped NEON loop
+        // directly. A model has `dim <= 1024`, so `S <= 10`. The guard below also admits
+        // `x.len() <= 65536` (`S <= 16`); the drift terms `1.0012` and `+75` are not re-derived
+        // for those extra stages, which would have to add 41% to reach the clamp.
         // When `max_abs <= ACT_CLAMP (2^22)` and `x.len() <= 65536 (2^16)`,
         // `sum(v^2) <= 2^60 < u64::MAX`, so `wrapping_add` is exact and NEON-vectorizable.
         const SAFE_NORM2: u64 = ((ACT_CLAMP as u64) >> 1) * ((ACT_CLAMP as u64) >> 1);
