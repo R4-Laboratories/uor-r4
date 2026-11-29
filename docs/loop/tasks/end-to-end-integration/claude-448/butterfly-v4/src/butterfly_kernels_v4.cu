@@ -290,6 +290,22 @@ __device__ __forceinline__ void stereographic_gate_q15_dev(int32_t z, int32_t* g
     }
 }
 
+// Carry retention band (`claude-448`): quaternion `q` of class `q & 7` uses the gate and its slope
+// shifted right by the 4-bit entry of `band_nibbles`. `band_nibbles == 0` leaves both unchanged.
+__device__ __forceinline__ void carry_gate_q15_dev(
+    int32_t z,
+    uint32_t band_nibbles,
+    uint32_t q,
+    int32_t* g_out,
+    int32_t* dg_out
+) {
+    int32_t g, dg;
+    stereographic_gate_q15_dev(z, &g, &dg);
+    uint32_t s = (band_nibbles >> ((q & 7U) * 4U)) & 0xFU;
+    *g_out = g >> s;
+    *dg_out = dg >> s;
+}
+
 __device__ __forceinline__ void tangent_pullback_wide_dev(
     Quat4 du,
     Quat4 u,
@@ -1131,6 +1147,7 @@ extern "C" __global__ void bfy_v4_batch_fwd_bwd_kernel(
     int32_t loss_param,
     uint32_t reset_on_bos,
     uint32_t sft_eos_shift,
+    uint32_t carry_band_nibbles,
     int32_t* __restrict__ act_workspace,         // [batch_size * (3*layers + 3) * max_seq_len * dim]
     int32_t* __restrict__ carry_state,           // [batch_size * layers * dim] (in/out persistent!)
     int32_t* __restrict__ shift_state,           // [batch_size * layers * 7 * dim] (in/out persistent!)
@@ -1308,7 +1325,7 @@ extern "C" __global__ void bfy_v4_batch_fwd_bwd_kernel(
                 Quat4 qq = unit_quat_wide_q15(s_buf5[b + 1U], s_buf5[b + 2U], s_buf5[b + 3U]);
                 int32_t z_g = clamp_act64((int64_t)s_buf2[b] + (int64_t)gb[q]);
                 int32_t g, dg;
-                stereographic_gate_q15_dev(z_g, &g, &dg);
+                carry_gate_q15_dev(z_g, carry_band_nibbles, q, &g, &dg);
                 int64_t keep = (int64_t)(Q15_ONE - g);
                 int64_t g64 = (int64_t)g;
 
@@ -1587,7 +1604,7 @@ extern "C" __global__ void bfy_v4_batch_fwd_bwd_kernel(
                 Quat4 qq = unit_quat_wide_q15(s_buf5[b + 1U], s_buf5[b + 2U], s_buf5[b + 3U]);
                 int32_t z_g = clamp_act64((int64_t)s_buf2[b] + (int64_t)gb[q]);
                 int32_t g, dg;
-                stereographic_gate_q15_dev(z_g, &g, &dg);
+                carry_gate_q15_dev(z_g, carry_band_nibbles, q, &g, &dg);
                 int64_t keep = (int64_t)(Q15_ONE - g);
                 int64_t g64 = (int64_t)g;
                 Quat4 hp = { h_prev_slot[b], h_prev_slot[b + 1U], h_prev_slot[b + 2U], h_prev_slot[b + 3U] };
@@ -1787,7 +1804,7 @@ extern "C" __global__ void bfy_v4_batch_fwd_bwd_kernel(
                 Quat4 hp = { h_prev_slot[b], h_prev_slot[b + 1U], h_prev_slot[b + 2U], h_prev_slot[b + 3U] };
                 int32_t z_g = clamp_act64((int64_t)s_buf2[b] + (int64_t)gb[q]);
                 int32_t g, dg;
-                stereographic_gate_q15_dev(z_g, &g, &dg);
+                carry_gate_q15_dev(z_g, carry_band_nibbles, q, &g, &dg);
                 int64_t keep = (int64_t)(Q15_ONE - g);
                 int64_t g64 = (int64_t)g;
                 Quat4 rot = quat_mul_q15(u, hp);
@@ -2032,6 +2049,7 @@ extern "C" __global__ void bfy_v4_eval_records_kernel(
     uint32_t loss_code,
     int32_t loss_param,
     uint32_t reset_on_bos,
+    uint32_t carry_band_nibbles,
     int32_t* __restrict__ carry_workspace,       // [num_recs * layers * dim]
     int32_t* __restrict__ shift_workspace,       // [num_recs * layers * 7 * dim]
     uint64_t* __restrict__ out_target_mass_q48,
@@ -2147,7 +2165,7 @@ extern "C" __global__ void bfy_v4_eval_records_kernel(
                 Quat4 qq = unit_quat_wide_q15(s_buf5[b + 1U], s_buf5[b + 2U], s_buf5[b + 3U]);
                 int32_t z_g = clamp_act64((int64_t)s_buf2[b] + (int64_t)gb[q]);
                 int32_t g, dg;
-                stereographic_gate_q15_dev(z_g, &g, &dg);
+                carry_gate_q15_dev(z_g, carry_band_nibbles, q, &g, &dg);
                 int64_t keep = (int64_t)(Q15_ONE - g);
                 int64_t g64 = (int64_t)g;
                 Quat4 hp = { carry_l[b], carry_l[b + 1U], carry_l[b + 2U], carry_l[b + 3U] };

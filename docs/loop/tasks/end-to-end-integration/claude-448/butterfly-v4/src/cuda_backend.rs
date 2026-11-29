@@ -263,6 +263,8 @@ pub mod gpu {
         pub fn_adamw: CudaFunction,
         pub fn_eval: CudaFunction,
         pub cfg: ButterflyV4Config,
+        /// Packed carry band shifts of the model this engine was built from.
+        pub carry_band: u32,
         pub d_weights: CudaSlice<i16>,
         pub d_grads: CudaSlice<i64>,
         pub d_adam_m: CudaSlice<i32>,
@@ -290,6 +292,7 @@ pub mod gpu {
             max_seq_len: usize,
         ) -> Result<Self, String> {
             model.cfg.validate().map_err(|e| e.to_string())?;
+            let carry_band = model.carry_band_nibbles().map_err(|e| e.to_string())?;
             if model.cfg.dim > 1024 {
                 return Err(format!("CUDA MAX_DIM is 1024, got {}", model.cfg.dim));
             }
@@ -336,6 +339,7 @@ pub mod gpu {
                 fn_adamw,
                 fn_eval,
                 cfg: model.cfg,
+                carry_band,
                 d_weights,
                 d_grads,
                 d_adam_m,
@@ -427,6 +431,7 @@ pub mod gpu {
             b.arg(&loss_param);
             b.arg(&reset_u32);
             b.arg(&sft_eos_shift);
+            b.arg(&self.carry_band);
             b.arg(&mut self.d_act_ws);
             b.arg(&mut self.d_carry_state);
             b.arg(&mut self.d_shift_state);
@@ -610,6 +615,7 @@ pub mod gpu {
             b.arg(&loss_code);
             b.arg(&loss_param);
             b.arg(&reset_u32);
+            b.arg(&self.carry_band);
             b.arg(&mut d_carry);
             b.arg(&mut d_shift);
             b.arg(&mut d_masses);

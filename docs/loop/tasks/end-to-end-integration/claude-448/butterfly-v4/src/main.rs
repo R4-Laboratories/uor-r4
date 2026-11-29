@@ -35,8 +35,10 @@ use uor_r4_native_vector::butterfly_rotor::{isqrt_u128, splitmix64, LossKind, HI
 #[cfg(feature = "cuda")]
 use uor_r4_native_vector::butterfly_rotor_v3::build_frequency_sorted_vocab_perm;
 use uor_r4_native_vector::butterfly_rotor_v4::{
-    ButterflyV4Config, ButterflyV4Model, ButterflyV4Prepared,
+    ButterflyV4Config, ButterflyV4Model, ButterflyV4Prepared, CARRY_BAND_NONE,
 };
+#[cfg(feature = "cuda")]
+use uor_r4_native_vector::butterfly_rotor_v4::CARRY_BAND_OCTAVE;
 #[cfg(feature = "cuda")]
 use uor_r4_tokenizer::dialogue::{DialogueProtocol, Message};
 #[cfg(feature = "cuda")]
@@ -1059,7 +1061,12 @@ fn cmd_finite(args: &[String]) -> Res<()> {
     let mut results = Vec::new();
     let mut total_diffs = 0usize;
 
-    for (ci, tc) in cases.iter().enumerate() {
+    // Every case runs twice: without carry retention bands (code 0) and with them (code 1).
+    for (ci, tc, band_code) in cases
+        .iter()
+        .enumerate()
+        .flat_map(|(ci, tc)| [CARRY_BAND_NONE, CARRY_BAND_OCTAVE].map(move |b| (ci, tc, b)))
+    {
         let cfg = ButterflyV4Config {
             vocab: HIER_VOCAB,
             dim: tc.dim,
@@ -1071,6 +1078,7 @@ fn cmd_finite(args: &[String]) -> Res<()> {
             seed: 0x2026_1128_4000 + ci as u64,
         };
         let mut cpu_model = ButterflyV4Model::new(cfg).map_err(|e| e.to_string())?;
+        cpu_model.init_carry_bands(band_code).map_err(|e| e.to_string())?;
         let (perm, _) = build_frequency_sorted_vocab_perm(&counts);
         cpu_model.set_vocab_perm(perm).map_err(|e| e.to_string())?;
         // Activate all 8 shift_mix taps so every tap 0..7 + chunk-boundary carryover is tested!
@@ -1287,6 +1295,7 @@ fn cmd_finite(args: &[String]) -> Res<()> {
         total_diffs += case_diffs;
         results.push(json!({
             "name": tc.name,
+            "carry_band_code": band_code,
             "dim": tc.dim,
             "layers": tc.layers,
             "reglu_branches": tc.reglu_branches,
@@ -1690,6 +1699,11 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
     let eps: u64 = opt_flag(args, "--eps").and_then(|s| s.parse().ok()).unwrap_or(16);
     let seed: u64 = opt_flag(args, "--seed").and_then(|s| s.parse().ok()).unwrap_or(20261128);
     let learn_pkm_keys = !has_flag(args, "--freeze-pkm-keys");
+    // Carry retention band code: 0 = none (the `antigravity-7` behaviour), 1 = octave bands.
+    let carry_band: u8 = match opt_flag(args, "--carry-band") {
+        Some(s) => s.parse().map_err(|_| format!("--carry-band: not a band code: {s}"))?,
+        None => CARRY_BAND_NONE,
+    };
 
     if pretrain_stages == 0 {
         return Err("pretrain_stages must be >= 1".to_owned());
@@ -1807,6 +1821,7 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
         seed,
     };
     let mut model = ButterflyV4Model::new(cfg).map_err(|e| e.to_string())?;
+    model.init_carry_bands(carry_band).map_err(|e| e.to_string())?;
     let (perm, _) = build_frequency_sorted_vocab_perm(&train_counts);
     model.set_vocab_perm(perm).map_err(|e| e.to_string())?;
     let mut adam = uor_r4_native_vector::butterfly_rotor_v4::ButterflyV4AdamState::zeros(cfg);
@@ -2079,6 +2094,7 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
             "wd_shift": wd_shift,
             "eps": eps,
             "seed": seed,
+            "carry_band_code": best_model.carry_band_code,
             "param_count": best_model.param_count(),
             "artifact_bytes": ckpt_bytes.len(),
             "artifact_sha256": ckpt_sha,
@@ -2143,7 +2159,12 @@ fn cmd_bench_cpu(args: &[String]) -> Res<()> {
             loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
             seed: 20261128,
         };
-        let m = ButterflyV4Model::new(cfg).map_err(|e| e.to_string())?;
+        let mut m = ButterflyV4Model::new(cfg).map_err(|e| e.to_string())?;
+        let carry_band: u8 = match opt_flag(args, "--carry-band") {
+            Some(s) => s.parse().map_err(|_| format!("--carry-band: not a band code: {s}"))?,
+            None => CARRY_BAND_NONE,
+        };
+        m.init_carry_bands(carry_band).map_err(|e| e.to_string())?;
         let raw = m.to_bytes();
         let sha = sha256_hex(&raw);
         let m2 = ButterflyV4Model::from_bytes(&raw).map_err(|e| e.to_string())?;
