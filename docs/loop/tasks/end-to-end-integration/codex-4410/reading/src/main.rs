@@ -57,6 +57,44 @@ struct Probe {
     rival_id: u16,
 }
 
+fn finite_masked(index: usize, probe: &Probe) -> Result<bool> {
+    let adjacent = [0, 19, 319, 73];
+    let delayed = [0, 19, 319, 73, 177, 3000, 12, 705, 1555, 22, 256, 73];
+    let (name, input_ids) = match index {
+        0 => ("adjacent", adjacent.as_slice()),
+        1 => ("delayed", delayed.as_slice()),
+        2 => ("zero", delayed.as_slice()),
+        _ => return Err("unexpected finite control index".into()),
+    };
+    need(
+        probe.pair_id == name
+            && probe.condition == "original"
+            && probe.requested_slot == "b"
+            && probe.input_ids == input_ids
+            && probe.source_indices_a == [1]
+            && probe.source_indices_b == [2]
+            && probe.loss_index == input_ids.len() - 1
+            && probe.target_id == 418
+            && probe.rival_id == 888,
+        "finite control identity differs from the declared fixture",
+    )?;
+    Ok(index == 2)
+}
+
+fn verify_supervision(
+    mask: &[usize],
+    positions: usize,
+    count: &Value,
+    expected: usize,
+) -> Result<()> {
+    need(
+        mask.split_last().is_some_and(|(&last, prefix)| {
+            last == expected && prefix.len() == positions && prefix.iter().all(|&flag| flag == 0)
+        }) && count == expected,
+        "invalid supervision mask or count",
+    )
+}
+
 #[derive(Deserialize, Serialize)]
 struct Update {
     gradient_nonzero: [usize; BANKS],
@@ -74,6 +112,43 @@ struct Outcome {
 impl Outcome {
     fn ordered(&self) -> [&Update; 2] {
         [&self.a, &self.b]
+    }
+}
+
+fn verify_finite_outcome(masked: bool, loss: &Value, outcome: &Outcome) -> Result<()> {
+    need(
+        loss.as_u64().is_some_and(|value| (value == 0) == masked),
+        "invalid finite loss for the supervision mask",
+    )?;
+    need(
+        outcome
+            .full_update
+            .iter()
+            .enumerate()
+            .all(|(i, &count)| count <= [D, WIDTH - D][i % 2]),
+        "finite full-update count exceeds the stock slice width",
+    )?;
+    if masked {
+        need(
+            outcome.full_update == [0; 6]
+                && outcome.ordered().iter().all(|update| {
+                    update.gradient_nonzero == [0; BANKS]
+                        && update.isolated_update == [0; 6]
+                        && update.omission_changes_full_update == [0; 6]
+                }),
+            "masked finite control contains nonzero optimizer effects",
+        )
+    } else {
+        let both_writes = |counts: [usize; 6]| {
+            counts[..2].iter().any(|&count| count > 0)
+                && counts[2..4].iter().any(|&count| count > 0)
+        };
+        need(
+            both_writes(outcome.full_update)
+                && both_writes(outcome.b.isolated_update)
+                && both_writes(outcome.b.omission_changes_full_update),
+            "finite positive has no effective key or value update",
+        )
     }
 }
 
@@ -226,14 +301,19 @@ fn row(
     let probe: Probe = serde_json::from_value(record["probe"].clone())?;
     let positions = probe.input_ids.len();
     let spans = [&probe.source_indices_a, &probe.source_indices_b];
-    let zero = finite && probe.pair_id == "zero";
+    let zero = if finite {
+        finite_masked(index, &probe)?
+    } else {
+        false
+    };
     let supervised = usize::from(!zero);
     let adj_name = format!("probe-{index:04}.adj.i32le");
     let param_name = format!("probe-{index:04}.params.i64le");
     let mask: Vec<usize> = serde_json::from_value(record["mask"].clone())?;
+    verify_supervision(&mask, positions, &record["supervised"], supervised)?;
     need(
         matches!(probe.requested_slot.as_str(), "a" | "b")
-            && probe.loss_index + 1 == positions
+            && probe.loss_index.checked_add(1) == Some(positions)
             && probe.input_ids.first() == Some(&0)
             && probe.input_ids[1..].iter().all(|&x| x > 0 && x < 4096)
             && (2..4096).contains(&probe.target_id)
@@ -245,10 +325,6 @@ fn row(
                     && s.iter().all(|&p| p > 0 && p < probe.loss_index)
             })
             && spans[0].last() < spans[1].first()
-            && mask.len() == positions + 1
-            && mask[..positions].iter().all(|&flag| flag == 0)
-            && mask[positions] == supervised
-            && record["supervised"] == supervised
             && record["observer_matches_stock"] == true
             && record["token_gradient_conservation"] == true
             && (!finite || record["rust_full_gradient_diff_words"] == 0)
@@ -259,7 +335,7 @@ fn row(
             && omission["pair"] == probe.pair_id
             && omission["condition"] == probe.condition
             && omission["requested"] == probe.requested_slot,
-        "invalid source coordinates, supervision mask, or device/optimizer row join",
+        "invalid source coordinates or device/optimizer row join",
     )?;
     let adj = fs::read(dir.join(adj_name))?;
     let params = fs::read(dir.join(param_name))?;
@@ -323,6 +399,9 @@ fn row(
     }
 
     let outcome: Outcome = serde_json::from_value(omission["outcome"].clone())?;
+    if finite {
+        verify_finite_outcome(zero, &record["loss"], &outcome)?;
+    }
     let mut pass = [[false; BANKS]; 2];
     let mut facts = Vec::new();
     for (fact, update) in outcome.ordered().into_iter().enumerate() {
@@ -529,6 +608,17 @@ fn main() -> Result<()> {
             && receipts.len() == expected,
         "wrong device, checkpoint, dimensions, roster, or optimizer receipt",
     )?;
+    if finite {
+        let mut probe_tape = Vec::new();
+        for record in &records {
+            serde_json::to_writer(&mut probe_tape, &record["probe"])?;
+            probe_tape.push(b'\n');
+        }
+        need(
+            omission["probes_sha256"] == sha(&probe_tape),
+            "finite observer and optimizer probe tape identities differ",
+        )?;
+    }
     let mut arithmetic = Arithmetic::default();
     let rows = records
         .iter()
@@ -539,15 +629,6 @@ fn main() -> Result<()> {
                 .map_err(|e| format!("{mode} row {i}: {e}"))
         })
         .collect::<std::result::Result<Vec<_>, _>>()?;
-    if finite {
-        need(
-            rows.iter()
-                .map(|r| r.probe.pair_id.as_str())
-                .eq(["adjacent", "delayed", "zero"])
-                && rows[1].probe.input_ids == rows[2].probe.input_ids,
-            "wrong finite positives or unpaired zero mask",
-        )?;
-    }
     let mut combined = [vec![0_i64; N], vec![0_i64; N]];
     for row in &rows {
         let slot = usize::from(row.probe.requested_slot == "b");
@@ -586,6 +667,78 @@ fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finite_controls_bind_identity_and_supervision() -> Result<()> {
+        let mut probe: Probe = serde_json::from_value(json!({
+            "pair_id": "zero", "condition": "original", "requested_slot": "b",
+            "input_ids": [0, 19, 319, 73, 177, 3000, 12, 705, 1555, 22, 256, 73],
+            "source_indices_a": [1], "source_indices_b": [2], "loss_index": 11,
+            "target_id": 418, "rival_id": 888
+        }))?;
+        assert!(finite_masked(2, &probe)?);
+        assert!(finite_masked(0, &probe).is_err());
+        probe.target_id += 1;
+        assert!(finite_masked(2, &probe).is_err());
+
+        verify_supervision(&[0, 0, 0], 2, &json!(0), 0)?;
+        verify_supervision(&[0, 0, 1], 2, &json!(1), 1)?;
+        assert!(verify_supervision(&[0, 0, 0], 2, &json!(1), 0).is_err());
+        assert!(verify_supervision(&[0, 0, 1], 2, &json!(0), 1).is_err());
+        assert!(verify_supervision(&[0, 0, 1], 2, &json!(1), 0).is_err());
+        assert!(verify_supervision(&[0, 1, 1], 2, &json!(1), 1).is_err());
+        Ok(())
+    }
+
+    fn finite_outcome_for_test(masked: bool) -> Outcome {
+        let active = usize::from(!masked);
+        let update = || Update {
+            gradient_nonzero: [active; BANKS],
+            isolated_update: [active; 6],
+            omission_changes_full_update: [active; 6],
+        };
+        Outcome {
+            full_update: [active; 6],
+            a: update(),
+            b: update(),
+        }
+    }
+
+    #[test]
+    fn masked_finite_control_rejects_nonzero_loss_and_optimizer_effects() -> Result<()> {
+        let mut outcome = finite_outcome_for_test(true);
+        verify_finite_outcome(true, &json!(0), &outcome)?;
+        assert!(verify_finite_outcome(true, &json!(7), &outcome).is_err());
+        outcome.full_update[0] = 1;
+        assert!(verify_finite_outcome(true, &json!(0), &outcome).is_err());
+        outcome.full_update[0] = 0;
+        outcome.a.isolated_update[0] = 1;
+        assert!(verify_finite_outcome(true, &json!(0), &outcome).is_err());
+        outcome.a.isolated_update[0] = 0;
+        outcome.b.omission_changes_full_update[2] = 1;
+        assert!(verify_finite_outcome(true, &json!(0), &outcome).is_err());
+        outcome.b.omission_changes_full_update[2] = 0;
+        outcome.b.gradient_nonzero[1] = 1;
+        assert!(verify_finite_outcome(true, &json!(0), &outcome).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn finite_positive_requires_loss_and_both_effective_writes() -> Result<()> {
+        let mut outcome = finite_outcome_for_test(false);
+        verify_finite_outcome(false, &json!(7), &outcome)?;
+        assert!(verify_finite_outcome(false, &json!(0), &outcome).is_err());
+        assert!(verify_finite_outcome(false, &json!(-7), &outcome).is_err());
+        outcome.full_update[..2].fill(0);
+        assert!(verify_finite_outcome(false, &json!(7), &outcome).is_err());
+        outcome.full_update[..2].fill(1);
+        outcome.b.isolated_update[2..4].fill(0);
+        assert!(verify_finite_outcome(false, &json!(7), &outcome).is_err());
+        outcome.b.isolated_update[2..4].fill(1);
+        outcome.b.omission_changes_full_update[..2].fill(0);
+        assert!(verify_finite_outcome(false, &json!(7), &outcome).is_err());
+        Ok(())
+    }
 
     #[test]
     fn saturated_merge_and_write_quantization_detect_mutation() -> Result<()> {

@@ -29,6 +29,8 @@
 
 [codex] The initial registration in [PR 222](https://github.com/R4-Laboratories/uor-r4/pull/222) omitted the machine-readable lab and roadmap item. The publication branch adds those labels and retains the [original executed ORDER](evidence/executed-order.md) byte for byte. The FIT, physical run and release pins predate this metadata correction.
 
+[codex] Fresh review found that the finite grader accepted a corrupted zero-mask receipt reporting loss 7 and one changed parameter. The original sealed run recorded zeros. The repaired grader rejects that corruption and each of eleven single mutations, including a positive with zero loss. Its four unit tests pass on Wick and all seven original readbacks reproduce byte for byte.
+
 ## Skills used
 
 [codex] Native-space-cycle guided stock integer state and optimizer checks, the unchanged UORBFY04 checkpoint codec, and the raw CUDA and Rust comparisons.
