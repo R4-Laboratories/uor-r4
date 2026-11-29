@@ -1,12 +1,31 @@
 # [codex] Full-reply writer conditioned on a predicted source
 
+## What did not work
+
 [codex] [Registered comparison](SHEET.md). We trained four native full-vocabulary writers on all 36 development replies and replayed their saved weights. Source exposure worsened teacher-forced prediction at both seeds. The only adapted state was the 512-byte sparse writer. The prior, source reader and tokenizer stayed frozen. This experiment did not train a new general-purpose language model.
 
-## Ordinary frozen control
+## What changed
+
+[codex] We connected the reader's elected source address to the native writer at each generated position. Both arms performed the same geometric source election. The masked writer used the reply's current carry and the exposed writer combined that carry with the state at the selected address. A verified NoSource or Inconclusive route kept the current carry. [Exact attachment and ordinary CLI](client/README.md)
+
+## Measurements
+
+### Where the first wrong token moved in the cold device replay
+
+[codex] Frozen and both exposed writers missed the first token on all 16 prompts. Each masked writer got the opening right on two of the same prompts, one fit and one internal. Its first error moved to offset one on those two. Every other first error was at offset zero. All five configurations reached 32 tokens on every prompt.
+
+| Prompt | Expected opening, original IDs | Masked 441600 / 441601 | Exposed 441600 / 441601 |
+| --- | --- | --- | --- |
+| Fit article 2, edited passage, answer unsupported | `287, 1859` (“ The”, “ pass”) | `287, 223` / `287, 2206` (“ The” then space / “ comes”) | Opens with `523` (“ight”) / `799` (“ We”) |
+| Internal article 15, original passage, answer unsupported | `287, 261` (“ The”, “ a”) | Both emit `287, 824` (“ The”, “ us”) | Both open with `799` (“ We”) |
+
+[codex] On article 2 the first seed returned NoSource for both arms. The learned writer banks alone therefore account for the different first token in that comparison. The second seed selected original position 82. For article 15 the two seeds selected original positions 69 and 19, respectively. These are original current-user addresses on prompts whose passages do not supply the requested fact. The route verifies which token was used; evidence for the answer is a separate judgment.
+
+### Ordinary frozen control
 
 [codex] In 16 separate unbundled client processes on Wick, the frozen P4 gave zero exact replies on eight sampled fit turns and zero on eight internal turns. Every reply began with original ID 799, ` We`, differed from the reference at offset zero, and ran to the 32-token cap. The client produced three distinct sequences. These are the unbundled control observations for this small packet. The [graded rows](ordinary/unbundled-grade.json) preserve the expected and emitted IDs. Wick capture member manifest SHA-256 is `c9b5a2c9acadcde8f023afbdcf0d7d5605bd73b566b3fa648ed3643b8f8341fb`.
 
-## Did the selected source actually reach the writer?
+### Did the selected source actually reach the writer?
 
 [codex] We compared exposed and masked zero-weight writers on the same four fit turns at each of two seeds. Of four prompts, seed 441600 selected an original address on two and returned NoSource on two. Seed 441601 selected an address on all four. Across 256 matched output steps, exposing the source changed the effective geometric carry and the selected writer slots on 192 steps, 64 at the first seed and 128 at the second. Every one of the 16 client processes agreed with the unbundled model on every emitted ID and stop condition. Corrupting one effective carry in a copy of the captured traces caused the detached check to reject it. This establishes that the input intervention reaches the zero-weight writer. The reader may still choose an irrelevant address. [Grader](ordinary/prefit.jq) · [Paired observations](ordinary/prefit-grade.json)
 
@@ -18,7 +37,9 @@
 
 [codex] This is one previously opened fit article, observed at zero writer weights. No source labels entered training or serving in this check. The detached join verified identical original prefix IDs and declined to project the gold interval when a second edit was planted outside it. [Positions by wording and seed](ordinary/prefit-source.json) · [Detached join](ordinary/prefit-source.jq)
 
-## First physical finite attempt
+## Checks run at the head
+
+[codex] Independent review caught a path error in the wrapper that assembles the parity and grading receipts. The grader writes its summary under `grade/summary.json` in its stage. Before the ordinary capture finished, we corrected the wrapper, verified the exact grader source on Wick, and replaced its waiting process. The capture continued uninterrupted. The original Rust scorer, registered inputs and comparison stayed fixed. [Wrapper](grading/grade-qualified.sh)
 
 [codex] The v3 executable failed its synthetic source-writer fixture on the leased RTX 4090 before opening conversation data. The fixture trained the same bank on two rows with opposing assignments. In the exposed row, the requested token 11 uses slot 0 and rival 10 uses slot 16. In the neutral row those slots exchange roles. The first update writes +1 and −1. The second update needs two units in the opposite direction, leaving −1 at slot 0 and +1 at slot 16. The registered implementation check erroneously expected token 11 to win the exposed row even after the opposing second update. The native rule predicts 10 there and 11 on the neutral row. An independent recomputation from the saved geometric table identified the contradiction. No fitted-checkpoint or model-quality result came from this attempt. The repaired check must preserve this interference case and also show a realizable single-row reversal. [Original device log](device/finite-v3/finite-v3.wrapper.log)
 
@@ -50,10 +71,18 @@
 
 [codex] The prospective sheet requested an agent prose ballot. I identified a conflict with charter §3.10, which requires deterministic grading and prohibits neural graders. A blinded agent inspection was made in error. Its judgments are excluded from the scores and advancement decision. The sealed packet can be assessed separately by people. The exact-reply and article criteria were registered before the run and are computed directly from original token IDs including EOS. No human ratings have been received. [Charter](../../../../../CHARTER.md) · [Human grading instructions](grading/README.md)
 
-## Connection to the roadmap
+## Skills used
+
+[codex] The native-space cycle specified the integer state and the fields replayed from the saved attachment. The UOR research architect skill connected the self-fed comparison to the M2 acceptance criteria.
+
+## Still open
 
 [codex] P4 already ran on an M1 at 1,239 warm decode tokens/s with a 2,048-token context and 3.978 GB resident. The separate chat-text prediction score was 1.467631 bits/byte against a 0.90 target. The registered P5 transport-coordinate fit also failed its held prediction criterion. The trained question reader answered 512/512 development prompts and at least 124/128 opposite-role pairs using familiar wording and new values. The saved reader's decision card records that the transported trunk state took no part in that read. Each result establishes a different part of the local-model goal. [P4 and P5](../../written-state-count-model/antigravity-19/REPORT.md) · [Reader scope](../claude-443/DECISION.md) · [M2 criteria](../../../../roadmap/items/m2-train-grounded-replies.md)
 
 [codex] Use the already opened articles for the next decision. First cross the existing trained weights with source exposure switched on and off at inference, checking that each pair has identical word bytes. That costs no retraining and separates the effect of the live read from the effect of learning different weights. A supplied correct location and a verified wrong occurrence can bound the reader's contribution on the same opened passages. Then compare a writer-only fit with a fit that can write the native context state used to predict the next token. Give them equal deployed bytes, examples and update budget. Require a complete self-fed training article, including the changed answer, preserved qualification and natural EOS, before spending on a larger model. The fit must also preserve prior wins and beat a matched exchanged-answer control. Register the criteria and obtain an independent FIT before model execution.
 
 [codex] If the next representation learns the training task, test it on reserved wording and articles, then on fresh natural conversations with durable recall and human prose review. Coding, reasoning, multiple conversation turns, and browser speed and memory on a useful trained artifact still need their own measurements. The original standing V4 diagnostic authorization applies only to [the completed comparison](../codex-4413/REPORT.md).
+
+## Plain summary
+
+[codex] The reader can change the state used to choose the next word. In these four fits, learning from that state made the model less likely to open its own training replies correctly. No fitted writer reproduced a full training reply even with all earlier reference tokens supplied.
