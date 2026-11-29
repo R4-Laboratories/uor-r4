@@ -13,6 +13,9 @@
 | Detached physical grade | codex-4416-source-grade.rlnEmBtm | a76c48eb55a30a6e7f42fd2ec8edb9c93b17642f6b362f465a05c04e1eb1bebf |
 | Independent recount | codex-4416-independent-recount.FSamCpZ9 | 1bd9e4774c1fbfd2d03e1628d45c7a149a860583a201407aa57e4e78c5128bca |
 | Restored source archive | codex-4416-source-custody.chuetFhW | 29b8ecc3940ddd0e22691dd378ee7f1fa0f9ce2e893660d8b81ad1db7d786d97 |
+| Ordinary processes | codex-4416-cold-QpUbC3XK | abba7425e64edf46e819ff4999fbd69fdcb3cf6dbf0dcbd200625c78bb4efce7 |
+| Detached ordinary grade | codex-4416-ordinary-grade.BjHy4Fre | a5938673ed38d6fe4d8055bcdf183402898a5874deb967f3de225b539775a430 |
+| Blinded text packet | codex-4416-blind-replies.5pLtpIFr | 427dbb753221501569919a6d0621ed26741d0c48b63e9286cb111aa3c0a65cdc |
 | Ordinary sample | codex-4416-ordinary-packet.aGuvvpLR | 537caa447f8ecbf7b686c797ff1aee06702297463c321aaa819301a843a85271 |
 
 [codex] Check the listed member-manifest digest before verifying its listed files from the original stage directory using GNU `sha256sum --strict -c members.sha256`. Some manifests intentionally pin absolute paths to upstream originals. Keep the original naming and custody for those stages. The private study includes literal source text. Git retains the public aggregate grades.
