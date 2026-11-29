@@ -31,8 +31,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 #[cfg(feature = "cuda")]
 use uor_r4_core::answer_oracle::FrozenAnswers;
+#[cfg(any(feature = "cuda", test))]
+use uor_r4_native_vector::butterfly_rotor::build_frequency_balanced_vocab_perm;
 use uor_r4_native_vector::butterfly_rotor::{isqrt_u128, splitmix64, LossKind, HIER_VOCAB};
-#[cfg(feature = "cuda")]
+#[cfg(any(feature = "cuda", test))]
 use uor_r4_native_vector::butterfly_rotor_v3::build_frequency_sorted_vocab_perm;
 use uor_r4_native_vector::butterfly_rotor_v4::{
     ButterflyV4Config, ButterflyV4Model, ButterflyV4Prepared, CARRY_BAND_NONE,
@@ -1061,12 +1063,13 @@ fn cmd_finite(args: &[String]) -> Res<()> {
     let mut results = Vec::new();
     let mut total_diffs = 0usize;
 
-    // Every case runs twice: without carry retention bands (code 0) and with them (code 1).
-    for (ci, tc, band_code) in cases
-        .iter()
-        .enumerate()
-        .flat_map(|(ci, tc)| [CARRY_BAND_NONE, CARRY_BAND_OCTAVE].map(move |b| (ci, tc, b)))
-    {
+    // Every case runs four times: without carry retention bands (code 0) and with them (code 1),
+    // each under both vocabulary tables.
+    for (ci, tc, band_code, table) in cases.iter().enumerate().flat_map(|(ci, tc)| {
+        [CARRY_BAND_NONE, CARRY_BAND_OCTAVE].into_iter().flat_map(move |b| {
+            [VOCAB_TABLE_SORTED, VOCAB_TABLE_BALANCED].into_iter().map(move |t| (ci, tc, b, t))
+        })
+    }) {
         let cfg = ButterflyV4Config {
             vocab: HIER_VOCAB,
             dim: tc.dim,
@@ -1079,7 +1082,7 @@ fn cmd_finite(args: &[String]) -> Res<()> {
         };
         let mut cpu_model = ButterflyV4Model::new(cfg).map_err(|e| e.to_string())?;
         cpu_model.init_carry_bands(band_code).map_err(|e| e.to_string())?;
-        let (perm, _) = build_frequency_sorted_vocab_perm(&counts);
+        let perm = vocab_table_perm(table, &counts)?;
         cpu_model.set_vocab_perm(perm).map_err(|e| e.to_string())?;
         // Activate all 8 shift_mix taps so every tap 0..7 + chunk-boundary carryover is tested!
         for l in &mut cpu_model.layers {
@@ -1296,6 +1299,7 @@ fn cmd_finite(args: &[String]) -> Res<()> {
         results.push(json!({
             "name": tc.name,
             "carry_band_code": band_code,
+            "vocab_table": table,
             "dim": tc.dim,
             "layers": tc.layers,
             "reglu_branches": tc.reglu_branches,
@@ -1313,8 +1317,8 @@ fn cmd_finite(args: &[String]) -> Res<()> {
             "pass": case_diffs == 0,
         }));
         println!(
-            "  [finite {}] diffs={} (loss={} grad={} state={} w={} m={} v={} eval={})",
-            tc.name, case_diffs, loss_diffs, grad_diffs, state_diffs, weight_diffs, adam_m_diffs, adam_v_diffs, eval_diffs
+            "  [finite {} band={} table={}] diffs={} (loss={} grad={} state={} w={} m={} v={} eval={})",
+            tc.name, band_code, table, case_diffs, loss_diffs, grad_diffs, state_diffs, weight_diffs, adam_m_diffs, adam_v_diffs, eval_diffs
         );
     }
 
@@ -1619,6 +1623,23 @@ fn synthetic_bench_prompt(ctx_len: usize) -> Vec<u16> {
 // Gate 3: Pure-Int Carry-Preserving `UORBFY04` Training Driver on `TRAIN`
 // ---------------------------------------------------------------------------
 
+/// Vocabulary table names for `--vocab-table`. `sorted` is the `antigravity-7` table: tokens in
+/// descending `TRAIN` frequency, the start token last. `balanced` spreads the `TRAIN` token
+/// mass evenly over the 64 coarse cells. Either one is a bijection; the kernels read slots only.
+#[cfg(any(feature = "cuda", test))]
+const VOCAB_TABLE_SORTED: &str = "sorted";
+#[cfg(any(feature = "cuda", test))]
+const VOCAB_TABLE_BALANCED: &str = "balanced";
+
+#[cfg(any(feature = "cuda", test))]
+fn vocab_table_perm(kind: &str, counts: &[u64; HIER_VOCAB]) -> Res<Vec<u16>> {
+    match kind {
+        VOCAB_TABLE_SORTED => Ok(build_frequency_sorted_vocab_perm(counts).0),
+        VOCAB_TABLE_BALANCED => Ok(build_frequency_balanced_vocab_perm(counts).0),
+        other => Err(format!("--vocab-table: expected sorted or balanced, got {other}")),
+    }
+}
+
 #[cfg(feature = "cuda")]
 fn compute_train_token_counts(toks: &[u16]) -> [u64; HIER_VOCAB] {
     let mut counts = [0u64; HIER_VOCAB];
@@ -1704,6 +1725,14 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
         Some(s) => s.parse().map_err(|_| format!("--carry-band: not a band code: {s}"))?,
         None => CARRY_BAND_NONE,
     };
+    // Vocabulary table: `sorted` (the `antigravity-7` behaviour) unless the flag says otherwise.
+    let vocab_table =
+        opt_flag(args, "--vocab-table").unwrap_or_else(|| VOCAB_TABLE_SORTED.to_owned());
+    if vocab_table != VOCAB_TABLE_SORTED && vocab_table != VOCAB_TABLE_BALANCED {
+        return Err(format!("--vocab-table: expected sorted or balanced, got {vocab_table}"));
+    }
+    // Optional folder that receives one saved model per finished stage. Off unless given.
+    let stage_ckpt_dir = opt_flag(args, "--stage-ckpt-dir").map(PathBuf::from);
 
     if pretrain_stages == 0 {
         return Err("pretrain_stages must be >= 1".to_owned());
@@ -1822,7 +1851,7 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
     };
     let mut model = ButterflyV4Model::new(cfg).map_err(|e| e.to_string())?;
     model.init_carry_bands(carry_band).map_err(|e| e.to_string())?;
-    let (perm, _) = build_frequency_sorted_vocab_perm(&train_counts);
+    let perm = vocab_table_perm(&vocab_table, &train_counts)?;
     model.set_vocab_perm(perm).map_err(|e| e.to_string())?;
     let mut adam = uor_r4_native_vector::butterfly_rotor_v4::ButterflyV4AdamState::zeros(cfg);
     let mut gpu = cuda_backend::gpu::CudaV4ButterflyEngine::new(&model, &adam, batch_size, seq_len)?;
@@ -1975,6 +2004,13 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
             win_loss_mid,
             win_loss_last
         );
+        if let Some(dir) = &stage_ckpt_dir {
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            let path = dir.join(format!("stage{stage_num}.uorbfy04"));
+            let bytes = model.to_bytes();
+            fs::write(&path, &bytes).map_err(|e| e.to_string())?;
+            println!("[v4 save] stage {stage_num} {} sha256={}", path.display(), sha256_hex(&bytes));
+        }
         stage_logs.push(json!({
             "stage": stage_num,
             "phase": phase,
@@ -2095,6 +2131,7 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
             "eps": eps,
             "seed": seed,
             "carry_band_code": best_model.carry_band_code,
+            "vocab_table": vocab_table,
             "param_count": best_model.param_count(),
             "artifact_bytes": ckpt_bytes.len(),
             "artifact_sha256": ckpt_sha,
@@ -2382,6 +2419,59 @@ fn main() -> Res<()> {
 mod tests {
     use super::*;
     use uor_r4_native_vector::butterfly_rotor_v4::{ButterflyV4AdamState, ButterflyV4Grad};
+
+    #[test]
+    fn vocab_table_perm_keeps_the_sorted_table_and_balances_the_other() {
+        // A steep frequency curve: token `id` is seen about `1e9 / id` times; the start token never.
+        let mut counts = [0u64; HIER_VOCAB];
+        for (id, c) in counts.iter_mut().enumerate().skip(1) {
+            *c = 1_000_000_000 / (id as u64) + (splitmix64(id as u64) % 7);
+        }
+        let total: u64 = counts.iter().sum();
+        let cell_mass = |perm: &[u16]| {
+            let mut seen = [false; HIER_VOCAB];
+            let mut mass = [0u64; 64];
+            for (tok, &slot) in perm.iter().enumerate() {
+                assert!(!seen[usize::from(slot)], "slot {slot} used twice");
+                seen[usize::from(slot)] = true;
+                mass[usize::from(slot) / 64] += counts[tok];
+            }
+            mass
+        };
+
+        // `sorted` is the earlier table, unchanged: more than half of all mass sits in cell 0.
+        let sorted = vocab_table_perm(VOCAB_TABLE_SORTED, &counts).unwrap();
+        assert_eq!(sorted, build_frequency_sorted_vocab_perm(&counts).0);
+        let sorted_mass = cell_mass(&sorted);
+        assert!(sorted_mass[0] * 2 > total);
+
+        // `balanced` is a different bijection: no cell holds more than the most frequent token
+        // plus one even share, and no cell is left nearly empty.
+        let balanced = vocab_table_perm(VOCAB_TABLE_BALANCED, &counts).unwrap();
+        assert_ne!(balanced, sorted);
+        let balanced_mass = cell_mass(&balanced);
+        let heaviest = *balanced_mass.iter().max().unwrap();
+        let lightest = *balanced_mass.iter().min().unwrap();
+        assert!(heaviest <= counts[1] + total / 64);
+        assert!(heaviest * 4 < sorted_mass[0]);
+        assert!(lightest * 256 > total);
+
+        // The model accepts both, and an unknown name is refused.
+        let cfg = ButterflyV4Config {
+            vocab: HIER_VOCAB,
+            dim: 32,
+            layers: 1,
+            reglu_branches: 2,
+            pkm_heads: 4,
+            pkm_sub_keys: 4,
+            loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
+            seed: 7,
+        };
+        let mut model = ButterflyV4Model::new(cfg).unwrap();
+        model.set_vocab_perm(sorted).unwrap();
+        model.set_vocab_perm(balanced).unwrap();
+        assert!(vocab_table_perm("other", &counts).is_err());
+    }
 
     #[test]
     fn flat_v4_pack_unpack_and_slice_cursors_match_model_exactly() {
