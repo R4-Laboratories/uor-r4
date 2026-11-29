@@ -31,6 +31,10 @@ jq -e '
     (.path|contains("/../")|not))' "$go" >/dev/null
 [[ $(realpath "$(path script)") == "$here/capture.sh" ]]
 jq -r '([.script,.review,.client,.artifact,.tokenizer,.blind]+[.heads[]])[] | "\(.sha256)  \(.path)"' "$go" | sha256sum --strict --status -c -
+jq -e --slurpfile go "$go" '
+  .schema=="uor-r4.4416-ordinary-fit/1" and .disposition=="PASS" and
+  (.reviewer|type=="string" and length>0 and .!="codex-top-session") and
+  .scope==($go[0]|{script,client,artifact,tokenizer,blind,heads,cap,concurrency,out})' "$(path review)" >/dev/null
 blind=$(path blind)
 jq -es '
  length==12 and (map(.id)|unique|length)==12 and all(.[];
