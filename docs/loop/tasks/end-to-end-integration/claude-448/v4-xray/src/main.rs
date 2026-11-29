@@ -3,6 +3,10 @@
 //! Pure-integer (`0` float, `0` squashing, `0` dense matmul) Forensic X-Ray for saved
 //! `UORBFY04 v1` artifacts (`antigravity-8`, `$0.00` GPU).
 //!
+//! `claude-448` copy: the carry write gate is read through the crate's band-aware
+//! `carry_gate_forward_q15`, so a banded model passes the instrument's own parity check, and
+//! every gate reading is also split by class `q mod 8` (schema `uor-r4.gate1-v4-xray/3`).
+//!
 //! Reads saved `.uorbfy04` checkpoints and pinned `DEV-tune` / `m2-fresh256` inputs ONLY
 //! (fail-closed refuses `dev-test.*`) to report:
 //! 1. Weight & parameter census (incl. `cos(embeddings, readout_emb)`, `coarse_centroids` quartiles,
@@ -29,12 +33,10 @@ use uor_r4_native_vector::butterfly_rotor::{
     clamp_act, fwht_inplace_q15, isqrt_u128, quat_conj_q15, quat_mul_q15, round_shift_q15,
     scores_64_to_q24_probs, HIER_COARSE, HIER_FINE, HIER_VOCAB, Q15_ONE,
 };
-use uor_r4_native_vector::butterfly_rotor_v3::{
-    rmsnorm_forward_fast_q15, stereographic_gate_forward_q15, unit_quat_wide_q15,
-};
+use uor_r4_native_vector::butterfly_rotor_v3::{rmsnorm_forward_fast_q15, unit_quat_wide_q15};
 use uor_r4_native_vector::butterfly_rotor_v4::{
-    reglu_forward_q15, ButterflyV4FastSession, ButterflyV4Model, ButterflyV4Prepared,
-    SHIFT_MIX_TAPS_V4,
+    carry_band_shift, carry_gate_forward_q15, reglu_forward_q15, ButterflyV4FastSession,
+    ButterflyV4Model, ButterflyV4Prepared, SHIFT_MIX_TAPS_V4,
 };
 use uor_r4_tokenizer::dialogue::{DialogueProtocol, Message};
 use uor_r4_tokenizer::ByteBpeTokenizer;
@@ -206,8 +208,23 @@ fn micro_bpb_from_q12(bits_q12_sum: u128, bytes: u128) -> u64 {
     ((bits_q12_sum * 1_000_000u128 + (denom >> 1)) / denom) as u64
 }
 
-fn weight_census(m: &ButterflyV4Model) -> Value {
+/// Carry quaternions fall into `8` classes by `q mod 8`: the band class of a banded model and the
+/// gate-bias ladder step of an unbanded one.
+const GATE_CLASSES: usize = 8;
+
+/// Mean write gate per class, in parts per million of a full write (`Q15_ONE`).
+fn class_write_ppm(sum: &[u128; GATE_CLASSES], count: &[u64; GATE_CLASSES]) -> Vec<u64> {
+    (0..GATE_CLASSES)
+        .map(|c| {
+            let denom = u128::from(count[c].max(1)) * u128::from(Q15_ONE as u64);
+            ((sum[c] * 1_000_000) / denom) as u64
+        })
+        .collect()
+}
+
+fn weight_census(m: &ButterflyV4Model) -> Res<Value> {
     let d = m.cfg.dim;
+    let band = m.carry_band_nibbles().map_err(|e| e.to_string())?;
     let mut cos_sum = 0i64;
     let mut cos_slots_0_63_sum = 0i64;
     let mut neg_cos_slots = 0usize;
@@ -243,15 +260,16 @@ fn weight_census(m: &ButterflyV4Model) -> Value {
         let gb_mean = gb_sum / (l.gate_bias_q15.len().max(1) as i64);
         let gb_min = l.gate_bias_q15.iter().copied().min().unwrap_or(0);
         let gb_max = l.gate_bias_q15.iter().copied().max().unwrap_or(0);
-        let baseline_keep_pm: i64 = l
-            .gate_bias_q15
-            .iter()
-            .map(|&b| {
-                let g = stereographic_gate_forward_q15(i32::from(b));
-                (i64::from(Q15_ONE - g) * 1000) / i64::from(Q15_ONE)
-            })
-            .sum::<i64>()
-            / (l.gate_bias_q15.len().max(1) as i64);
+        let mut keep_pm_sum = 0i64;
+        let mut class_sum = [0u128; GATE_CLASSES];
+        let mut class_count = [0u64; GATE_CLASSES];
+        for (q, &b) in l.gate_bias_q15.iter().enumerate() {
+            let g = carry_gate_forward_q15(i32::from(b), carry_band_shift(band, q));
+            keep_pm_sum += (i64::from(Q15_ONE - g) * 1000) / i64::from(Q15_ONE);
+            class_sum[q % GATE_CLASSES] += u128::try_from(g).unwrap_or(0);
+            class_count[q % GATE_CLASSES] += 1;
+        }
+        let baseline_keep_pm = keep_pm_sum / (l.gate_bias_q15.len().max(1) as i64);
         let ffn_up_rms = l.ffn_up.iter().map(|b| slice_rms_i16(&b.diag_q12)).sum::<u64>()
             / (l.ffn_up.len().max(1) as u64);
         let ffn_gate_rms = l.ffn_gate.iter().map(|b| slice_rms_i16(&b.diag_q12)).sum::<u64>()
@@ -270,6 +288,7 @@ fn weight_census(m: &ButterflyV4Model) -> Value {
             "gate_bias_min": gb_min,
             "gate_bias_max": gb_max,
             "gate_bias_baseline_keep_pm": baseline_keep_pm,
+            "gate_bias_baseline_write_ppm_by_class": class_write_ppm(&class_sum, &class_count),
             "rotor_diag_rms": slice_rms_i16(&l.rotor_out.diag_q12),
             "key_diag_rms": slice_rms_i16(&l.key_out.diag_q12),
             "value_diag_rms": slice_rms_i16(&l.value_out.diag_q12),
@@ -285,9 +304,10 @@ fn weight_census(m: &ButterflyV4Model) -> Value {
         }));
     }
 
-    json!({
+    Ok(json!({
         "dim": d,
         "layers": m.cfg.layers,
+        "carry_band_code": m.carry_band_code,
         "param_count": m.param_count(),
         "embeddings": {
             "rms": slice_rms_i16(&m.embeddings),
@@ -315,7 +335,7 @@ fn weight_census(m: &ButterflyV4Model) -> Value {
         "head_proj_coarse_diag_rms": slice_rms_i16(&m.head_proj_coarse.diag_q12),
         "head_proj_fine_diag_rms": slice_rms_i16(&m.head_proj_fine.diag_q12),
         "per_layer": layer_rows,
-    })
+    }))
 }
 
 fn vec_rms_i32(v: &[i32]) -> u64 {
@@ -344,8 +364,11 @@ fn activation_census(m: &ButterflyV4Model, recs: &[DevRecord], n_recs: usize) ->
     let n_layers = m.cfg.layers;
     let n_quats = d / 4;
     let head_shift = ButterflyV4Model::head_dot_shift(d);
+    let band = m.carry_band_nibbles().map_err(|e| e.to_string())?;
     let mut gate_write_sum = vec![0u128; n_layers];
     let mut gate_count = vec![0u64; n_layers];
+    let mut gate_class_sum = vec![[0u128; GATE_CLASSES]; n_layers];
+    let mut gate_class_count = vec![[0u64; GATE_CLASSES]; n_layers];
     let mut s3_rms_sum = vec![0u128; n_layers];
     let mut ffn_rms_sum = vec![0u128; n_layers];
     let mut pkm_rms_sum = vec![0u128; n_layers];
@@ -402,9 +425,11 @@ fn activation_census(m: &ButterflyV4Model, recs: &[DevRecord], n_recs: usize) ->
                     let kq = unit_quat_wide_q15(key_y[b + 1], key_y[b + 2], key_y[b + 3]);
                     let qq = unit_quat_wide_q15(qry_y[b + 1], qry_y[b + 2], qry_y[b + 3]);
                     let z_g = clamp_act(rot_y[b].saturating_add(i32::from(layer.gate_bias_q15[q])));
-                    let g = stereographic_gate_forward_q15(z_g);
+                    let g = carry_gate_forward_q15(z_g, carry_band_shift(band, q));
                     gate_write_sum[li] += g as u128;
                     gate_count[li] += 1;
+                    gate_class_sum[li][q % GATE_CLASSES] += g as u128;
+                    gate_class_count[li][q % GATE_CLASSES] += 1;
                     let keep = i64::from(Q15_ONE - g);
                     let g64 = i64::from(g);
                     let hp = [carry[li][b], carry[li][b + 1], carry[li][b + 2], carry[li][b + 3]];
@@ -502,6 +527,7 @@ fn activation_census(m: &ButterflyV4Model, recs: &[DevRecord], n_recs: usize) ->
             "layer": li,
             "live_gate_write_pm": write_pm,
             "live_gate_keep_pm": 1000u64.saturating_sub(write_pm),
+            "live_gate_write_ppm_by_class": class_write_ppm(&gate_class_sum[li], &gate_class_count[li]),
             "s3_out_rms": (s3_rms_sum[li] / ts) as u64,
             "ffn_out_rms": (ffn_rms_sum[li] / ts) as u64,
             "pkm_out_rms": (pkm_rms_sum[li] / ts) as u64,
@@ -1325,6 +1351,9 @@ fn field_definitions() -> Value {
         "activation_census.population": "the first records_sampled DEV-tune records, at most 256 tokens each; every traced token's final hidden vectors are compared with ButterflyV4Model::step and a mismatch aborts the run, so instrument_parity_diffs is 0 by construction",
         "activation_census.rms_fields": "s3_out_rms, ffn_out_rms, pkm_out_rms, resid_x_rms, final_h_norm_rms and the head_proj deltas are means over traced tokens of each token's floored RMS, not pooled RMS; all but resid_x_rms are taken before the residual add",
         "activation_census.live_gate_keep_pm": "1000 minus the mean S3 write gate over all quaternions and traced tokens; a mean, so it does not give any one quaternion's retention horizon",
+        "activation_census.live_gate_write_ppm_by_class": "mean S3 write gate per class q mod 8, in parts per million of a full write, over traced tokens; the gate is the one the model applies, after the band shift; class c of a banded model can write at most 1e6 >> c",
+        "weight_census.gate_bias_baseline_write_ppm_by_class": "the same class table read from the gate biases alone (rotor input 0), so it is the write rate a token with no rotor signal gets",
+        "weight_census.carry_band_code": "0: no bands, the gate is used as computed; 1: octave bands, the gate of quaternion q is shifted right by q mod 8",
         "activation_census.pkm_slot_coverage_pm": "distinct product-key slots touched, bounded by traced tokens times top-k, so it depends on total_tokens_traced",
         "activation_census.q24_prob_sum": "taken on the fast serving path over at most 8 records",
         "weight_census.emb_vs_readout_cosine": "mean_cos_pm averages all 4096 hierarchy slots; slots_0_63_mean_cos_pm averages the 64 slots of coarse cell 0",
@@ -1352,7 +1381,7 @@ fn run_xray(args: &[String]) -> Res<()> {
     }
 
     eprintln!("[v4-xray] {} ({} B, sha256={}): weight census...", ckpt_path.display(), raw.len(), &sha[..12]);
-    let wc = weight_census(&model);
+    let wc = weight_census(&model)?;
     eprintln!("[v4-xray] activation & calibration census (16 recs, every traced token checked against step)...");
     let ac = activation_census(&model, &recs, 16)?;
     eprintln!("[v4-xray] exact 256-record mechanism ablations ({threads} threads)...");
@@ -1361,7 +1390,7 @@ fn run_xray(args: &[String]) -> Res<()> {
     let aut = e2_e3_autopsy(&model, &recs, &m2_dir, &tok_path)?;
 
     let report = json!({
-        "schema": "uor-r4.gate1-v4-xray/2",
+        "schema": "uor-r4.gate1-v4-xray/3",
         "definitions": field_definitions(),
         "artifact_bytes": raw.len(),
         "artifact_sha256": sha,
@@ -1656,15 +1685,42 @@ mod tests {
             loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
             seed: 99,
         };
-        let m = ButterflyV4Model::new(cfg).unwrap();
         let rec = DevRecord {
             tokens: vec![0, 5, 12, 33, 7, 19, 1],
             mask: vec![0, 0, 0, 1, 1, 1, 1],
             novel: vec![0, 0, 0, 1, 0, 1, 0],
             absent: vec![0, 0, 0, 1, 0, 1, 0],
         };
-        let ac = activation_census(&m, &[rec], 1).unwrap();
-        assert_eq!(ac["instrument_parity_diffs"], 0);
-        assert_eq!(ac["instrument_parity_checked_tokens"], 7);
+        // Band code 0 (the saved control's layout) and band code 1 (octave bands).
+        let mut baseline_tables = Vec::new();
+        for band_code in [0u8, 1u8] {
+            let mut m = ButterflyV4Model::new(cfg).unwrap();
+            m.init_carry_bands(band_code).unwrap();
+            let ac = activation_census(&m, std::slice::from_ref(&rec), 1).unwrap();
+            assert_eq!(ac["instrument_parity_diffs"], 0, "band code {band_code}");
+            assert_eq!(ac["instrument_parity_checked_tokens"], 7);
+            let live = ac["per_layer"][0]["live_gate_write_ppm_by_class"].as_array().unwrap();
+            assert_eq!(live.len(), GATE_CLASSES);
+            let wc = weight_census(&m).unwrap();
+            assert_eq!(wc["carry_band_code"], band_code);
+            let table: Vec<u64> = wc["per_layer"][0]["gate_bias_baseline_write_ppm_by_class"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_u64().unwrap())
+                .collect();
+            baseline_tables.push(table);
+        }
+        // An untrained banded model writes g = 1/2 shifted by the class: 1/2, 1/4, ... 1/256.
+        let banded = &baseline_tables[1];
+        for c in 0..GATE_CLASSES {
+            let want = 500_000u64 >> c;
+            assert!(banded[c].abs_diff(want) <= 100, "class {c}: {} vs {want}", banded[c]);
+        }
+        // The unbanded bias ladder starts from the same write rates, class for class.
+        let ladder = &baseline_tables[0];
+        for c in 0..GATE_CLASSES {
+            assert!(ladder[c].abs_diff(banded[c]) <= 100, "class {c}: {} vs {}", ladder[c], banded[c]);
+        }
     }
 }
