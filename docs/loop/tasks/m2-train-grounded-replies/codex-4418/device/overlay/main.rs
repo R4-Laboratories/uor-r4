@@ -31,6 +31,10 @@ fn main() -> Result<()> {
             writer_trial::released_fit(go, go_sha, fit, fit_sha)
         }
         #[cfg(feature = "cuda")]
+        [cmd, go, go_sha, fit, fit_sha] if cmd == "preflight-writer-fit" => {
+            writer_trial::preflight_fit(go, go_sha, fit, fit_sha)
+        }
+        #[cfg(feature = "cuda")]
         [cmd, go, go_sha, fit, fit_sha] if cmd == "released-writer-cold" => {
             writer_cold::released_cold(go, go_sha, fit, fit_sha)
         }

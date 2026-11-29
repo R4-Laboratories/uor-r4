@@ -37,6 +37,7 @@ const P4_BYTES: u64 = 3_987_940_843;
 const ARTIFACT: &str = "e0ffbba19deb34df085d002c1062dd43e88adf98a2aac6aa81d469ab98507776";
 const STATE: &str = "368033364f68ec16523735adf71b036b56902c5a9e9a816e6146a85a2874e778";
 const TOKENIZER: &str = writer_packet::TOKENIZER_SHA256;
+const P4_CUBIN_SHA: &str = "7b12da42688cdd704ca042d1a0d928683ca21178eca124e011b2f58afeffaa74";
 const BATCH: usize = 64;
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -92,6 +93,51 @@ struct FiniteReceipt {
     gpu_uuid_hex: String,
     lexical_cubin_sha256: String,
     source_cubin_sha256: String,
+    p4_cubin_sha256: String,
+    source: serde_json::Value,
+    no_source: serde_json::Value,
+    inconclusive: serde_json::Value,
+    history: Vec<u16>,
+    self_fed: Vec<u16>,
+    self_fed_trace: serde_json::Value,
+    target: u16,
+    masked: serde_json::Value,
+    exposed: serde_json::Value,
+    no_source_lexical: serde_json::Value,
+    inconclusive_lexical: serde_json::Value,
+    eos: serde_json::Value,
+    learned: serde_json::Value,
+    rebound: serde_json::Value,
+    writer_words: Vec<i16>,
+}
+
+fn parse_finite(bytes: &[u8]) -> Result<FiniteReceipt> {
+    let receipt: FiniteReceipt = serde_json::from_slice(bytes)?;
+    check(
+        receipt.schema == "uor-r4.4418-source-writer-finite/1"
+            && receipt.disposition == "PASS"
+            && receipt.lexical_cubin_sha256 == device::CUBIN_SHA
+            && receipt.source_cubin_sha256 == crate::source_device::CUBIN_SHA
+            && receipt.p4_cubin_sha256 == P4_CUBIN_SHA
+            && receipt.history == [0, 43, 44, 43, 45]
+            && receipt.self_fed.len() == 2
+            && receipt.self_fed.iter().all(|&id| (3..4096).contains(&id))
+            && receipt.target == 11
+            && receipt.writer_words.len() == 256
+            && !receipt.source.is_null()
+            && !receipt.no_source.is_null()
+            && !receipt.inconclusive.is_null()
+            && !receipt.self_fed_trace.is_null()
+            && !receipt.masked.is_null()
+            && !receipt.exposed.is_null()
+            && !receipt.no_source_lexical.is_null()
+            && !receipt.inconclusive_lexical.is_null()
+            && !receipt.eos.is_null()
+            && !receipt.learned.is_null()
+            && !receipt.rebound.is_null(),
+        "physical finite receipt fields or controls differ",
+    )?;
+    Ok(receipt)
 }
 
 fn check(ok: bool, why: &str) -> Result<()> {
@@ -411,7 +457,87 @@ pub(crate) fn load_engines(
     Ok((deploy, engines))
 }
 
+fn preflight(
+    go_path: &str,
+    go_sha: &str,
+    fit_path: &str,
+    fit_sha: &str,
+) -> Result<serde_json::Value> {
+    let go_bytes = exact(go_path, go_sha)?;
+    let fit_bytes = exact(fit_path, fit_sha)?;
+    let go: Go = serde_json::from_slice(&go_bytes)?;
+    let fit: Fit = serde_json::from_slice(&fit_bytes)?;
+    gate(
+        &go,
+        &fit,
+        &Pin {
+            path: go_path.into(),
+            sha256: go_sha.into(),
+        },
+    )?;
+    verify_stage(&go.stage_members)?;
+    let finite_bytes = exact(&go.physical_finite.path, &go.physical_finite.sha256)?;
+    let finite = parse_finite(&finite_bytes)?;
+    check(
+        finite.stage_members == go.stage_members && finite.gpu_uuid_hex == go.gpu_uuid_hex,
+        "physical finite receipt is detached from the fit release",
+    )?;
+    check(
+        std::env::var_os("LD_PRELOAD").is_none() && std::env::var_os("LD_LIBRARY_PATH").is_none(),
+        "library overrides are forbidden",
+    )?;
+    let p4 = Path::new(&go.p4.path);
+    check(
+        p4.canonicalize()? == p4 && p4.metadata()?.len() == P4_BYTES,
+        "P4 artifact path or size differs",
+    )?;
+    let tokenizer = writer_packet::load_tokenizer(Path::new(&go.tokenizer.path))?;
+    let packet = PacketReader::new(&tokenizer)?;
+    let tape = packet.load_fit(
+        PacketPin {
+            path: Path::new(&go.fit_input.path),
+            sha256: &go.fit_input.sha256,
+        },
+        PacketPin {
+            path: Path::new(&go.fit_truth.path),
+            sha256: &go.fit_truth.sha256,
+        },
+    )?;
+    let internal = packet.load_internal_input(PacketPin {
+        path: Path::new(&go.internal_input.path),
+        sha256: &go.internal_input.sha256,
+    })?;
+    let state: [u8; 32] = hex::decode(STATE)?
+        .try_into()
+        .map_err(|_| fail("state digest size"))?;
+    let tokenizer_id: [u8; 32] = hex::decode(TOKENIZER)?
+        .try_into()
+        .map_err(|_| fail("tokenizer digest size"))?;
+    for reader in &go.readers {
+        Head::decode_bound(
+            &exact(&reader.attachment.path, &reader.attachment.sha256)?,
+            &state,
+            &tokenizer_id,
+        )?;
+    }
+    Ok(
+        json!({"schema":"uor-r4.4418-source-writer-preflight/1","status":"PASS",
+        "fit_rows":tape.input.rows.len(),"fit_steps":tape.steps.len(),
+        "internal_blind_rows":internal.rows.len(),"finite_sha256":go.physical_finite.sha256,
+        "stage_members_sha256":go.stage_members.sha256,"gpu_uuid_hex":go.gpu_uuid_hex}),
+    )
+}
+
+pub fn preflight_fit(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &str) -> Result<()> {
+    println!(
+        "{}",
+        serde_json::to_string(&preflight(go_path, go_sha, fit_path, fit_sha)?)?
+    );
+    Ok(())
+}
+
 pub fn released_fit(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &str) -> Result<()> {
+    preflight(go_path, go_sha, fit_path, fit_sha)?;
     let started = Instant::now();
     let go_bytes = exact(go_path, go_sha)?;
     let fit_bytes = exact(fit_path, fit_sha)?;
@@ -427,7 +553,7 @@ pub fn released_fit(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &str) 
     )?;
     verify_stage(&go.stage_members)?;
     let finite_bytes = exact(&go.physical_finite.path, &go.physical_finite.sha256)?;
-    let finite: FiniteReceipt = serde_json::from_slice(&finite_bytes)?;
+    let finite = parse_finite(&finite_bytes)?;
     check(
         finite.schema == "uor-r4.4418-source-writer-finite/1"
             && finite.disposition == "PASS"
@@ -634,4 +760,26 @@ pub fn released_fit(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &str) 
     write(&output.join("members.sha256"), manifest.as_bytes())?;
     println!("{}", digest(manifest.as_bytes()));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_exact_saved_v5_finite_receipt_and_rejects_schema_drift() -> Result<()> {
+        let bytes = include_bytes!("v5-finite.json");
+        let receipt = parse_finite(bytes)?;
+        assert_eq!(receipt.writer_words.len(), 256);
+        let mut value: serde_json::Value = serde_json::from_slice(bytes)?;
+        value
+            .as_object_mut()
+            .unwrap()
+            .insert("unexpected".into(), 1.into());
+        assert!(parse_finite(&serde_json::to_vec(&value)?).is_err());
+        value.as_object_mut().unwrap().remove("unexpected");
+        value.as_object_mut().unwrap().remove("eos");
+        assert!(parse_finite(&serde_json::to_vec(&value)?).is_err());
+        Ok(())
+    }
 }
