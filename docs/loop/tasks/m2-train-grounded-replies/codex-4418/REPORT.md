@@ -1,6 +1,6 @@
 # [codex] Full-reply writer conditioned on a predicted source
 
-[codex] Interim report for [the registered comparison](SHEET.md). The trained exposed and masked reply comparison has no result yet.
+[codex] [Registered comparison](SHEET.md). We trained four native full-vocabulary writers on all 36 development replies and replayed their saved weights. Source exposure worsened teacher-forced prediction at both seeds. The only adapted state was the 512-byte sparse writer. The prior, source reader and tokenizer stayed frozen. This experiment did not train a new general-purpose language model.
 
 ## Ordinary frozen control
 
@@ -11,10 +11,6 @@
 [codex] We compared exposed and masked zero-weight writers on the same four fit turns at each of two seeds. Of four prompts, seed 441600 selected an original address on two and returned NoSource on two. Seed 441601 selected an address on all four. Across 256 matched output steps, exposing the source changed the effective geometric carry and the selected writer slots on 192 steps, 64 at the first seed and 128 at the second. Every one of the 16 client processes agreed with the unbundled model on every emitted ID and stop condition. Corrupting one effective carry in a copy of the captured traces caused the detached check to reject it. This establishes that the input intervention reaches the zero-weight writer. The reader may still choose an irrelevant address. [Grader](ordinary/prefit.jq) · [Paired observations](ordinary/prefit-grade.json)
 
 [codex] Wick ZFS holds the complete prefit capture under `/mnt/plexpool/uor-r4-corpus/runs/codex-4418-writer-cold.YtVy1Yln` with member manifest `bd3552636cc2812825534654b3b0f558e62c21cd139238eaee933b88e2418ef2`. The detached grade and corruption check are under `codex-4418-prefit-grade.p5FP7DtF` in the same parent, member manifest `2bb22f434c48f00edf4db90d0a6f568cd026ed3bd42c1f887508791fa58c7fc5`.
-
-## Decision pending
-
-[codex] The remaining comparisons require signed integer writer updates on a physical device, equality on cold reload against the ordinary client, and detached grading of complete replies. The eight internal turns come from two articles reserved inside the development work. A win would justify testing on a genuinely fresh cohort. No evidence in this report changes M2 or establishes a general conversation capability.
 
 ## Where the reader pointed on the fit article
 
@@ -39,3 +35,13 @@
 [codex] With the **reference prefix supplied before each next-token prediction**, the frozen prior predicted 346/670 original IDs correctly. The masked writer got 309 and 305 right at seeds 441600 and 441601. The exposed writer got 262 and 280. For the exposed writers, correct opening predictions were 0/36 at both seeds and correct EOS predictions were 0/36 at both. For masked writers the corresponding counts were 1/36 and 2/36 openings and 1/36 and 0/36 EOS. None got every position of any training reply correct. These numbers measure fitted next-token choices with supplied prefixes. Ordinary free generation has its own score. [Detached teacher readout reducer](grading/teacher-summary.jq)
 
 [codex] Wick holds the four weights, 2,680 fitted per-position records and complete fit manifest under `codex-4418-writer-run-pod63229579-v6`, SHA-256 `e9af64fa9d0fe89dcf05312a4aeff8ccd7dff1890d92d246ca5a8978cffe1f07`. The cold GPU run independently emitted 80 replies and 2,560 committed IDs from the saved weights. All 80 reached the cap. Its member manifest is `96ce2f22d63056ba7f37dcd9b26e0ddf1e96bfd869ff87ed5e71c60e66e92f76`. The archive and a separate extraction on Wick both verified before pod deletion. The rental ledger records 22:21:40–22:45:23 UTC at $0.869/h, an elapsed-rate estimate of $0.3435. No invoice was inspected. [Cold physical receipt](device/cold-v6/replay.json)
+
+## What the writer learned on its own training positions
+
+[codex] At seed 441600, exposing the reader lost 89 previously correct next tokens and gained five. Masking lost 46 and gained nine. At seed 441601 the exposed counts were 73 lost and seven gained, and masked were 48 lost and seven gained. On the exposed arms the rank of the correct first token fell relative to the frozen prior on 36/36 and 35/36 training turns. The unchanged rank on the remaining turn was below first. This locates a failure in learning the opening even when the model has the genuine user prompt and every preceding token is correct. It does not establish that the elected source was right. [Per-arm fit summaries](device/fitted/)
+
+[codex] The signed writer allocates four banks of 64 slots. The geometric address table reaches 26 distinct slots per bank and every reachable slot was used. Shifting every value in any one bank by a constant preserves rankings, leaving at most 100 independent score contrasts. No final weight was at an i16 limit. On each of the 2,680 recorded training positions, the target could individually outrank the saved strongest rival using legal values of the affected weights. Each arm needs a single set of weights that works across all positions and competing IDs. The single-position bound does not settle that question. [Capacity audit](capacity/README.md) · [Fixed-rival constraint check](postfit/REPORT.md)
+
+## Grading and human review
+
+[codex] The prospective sheet requested an agent prose ballot. I identified a conflict with charter §3.10, which requires deterministic grading and prohibits neural graders. A blinded agent inspection was made in error. Its judgments are excluded from the scores and advancement decision. The sealed packet can be assessed separately by people. The exact-reply and article criteria were registered before the run and are computed directly from original token IDs including EOS. No human ratings have been received. [Charter](../../../../../CHARTER.md) · [Human grading instructions](grading/README.md)

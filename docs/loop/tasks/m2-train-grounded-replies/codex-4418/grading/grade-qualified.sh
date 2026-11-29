@@ -17,7 +17,7 @@ read -r grade < "$d/grading.log"
 (cd "$parity" && sha256sum --strict --status -c members.sha256)
 cd "$d"
 sha256sum "$grade/members.sha256" "$parity/members.sha256" > linked.sha256
-cp "$grade/summary.json" "$parity/parity.json" .
+cp "$grade/grade/summary.json" "$parity/parity.json" .
 sha256sum parity.log grading.log linked.sha256 parity.json summary.json > members.sha256
 sha256sum --strict --status -c members.sha256
 sha256sum members.sha256

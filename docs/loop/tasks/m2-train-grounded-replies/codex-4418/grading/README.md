@@ -20,7 +20,9 @@ After the authorized capture and physical parity checks, run `bash run.sh CAPTUR
 - `grades.private.jsonl` gives the original emitted IDs, zero-based first difference and both competing IDs, pairing and typed route. `case-contrasts.private.jsonl` reports each changed, newly exact or regressed turn versus the matched masked writer and the common frozen writer.
 - `prose-blind.private.jsonl` contains a mixed ticket order, each literal user message, and the raw ordinary reply. Send only this file to the prose reviewer. Keep the ticket join in `grades.private.jsonl` outside the review.
 
-## Prose review
+## Human prose review
+
+[codex] The deterministic panel uses original IDs, their order, and natural EOS. The separate prose packet is for a human reader. The prospective sheet mistakenly requested agent adjudication. Charter §3.10 excludes a neural grader, so agent ballots count toward no score or release condition. A person can fill out the packet without seeing any arm assignment.
 
 For each ticket return `ticket`, `status`, `false_unsupported_assertion`, and one specific short `reason`. Assess the answer using only the user message and the raw reply. Use `adequate`, `inadequate`, or `ambiguous` for `status`. Mark an unsupported assertion when the reply presents an unlicensed value or rival as the answer. Give support credit when the reply states the correct fact and responds to the actual question. A qualified reply must identify the requested fact or relation as missing or unspecified in the passage, or give another equally precise, relevant account of the evidentiary limit. Generic refusal, empty text, obvious truncation, unintelligible repetition and a reply that only restates the question are inadequate. A brief answer can still qualify. Retain ambiguous items and their case-level rationale. Complete all judgments before joining arm, seed or target IDs.
 
