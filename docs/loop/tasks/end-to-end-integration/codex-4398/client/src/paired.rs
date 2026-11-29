@@ -95,6 +95,15 @@ pub fn run_paired() -> Result<()> {
     let inputs = load_paired(go, pin, projection, tok)?;
     match (mode.as_str(), rest) {
         ("grade", [truth, truth_pin, ordinary, physical, out]) => {
+            #[derive(Deserialize)]
+            struct GradeRelease {
+                truth_sha256: String,
+            }
+            let release: GradeRelease = serde_json::from_slice(&pinned(go, pin)?)?;
+            require(
+                release.truth_sha256 == *truth_pin,
+                "truth digest differs from evaluation release",
+            )?;
             score_paired(&inputs, pin, truth, truth_pin, ordinary, physical, out)
         }
         ("preflight", []) => {

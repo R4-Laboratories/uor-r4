@@ -2,7 +2,7 @@
 
 ## What did not work
 
-[codex] Frozen, correctly fitted and exchanged checkpoints each scored **0/32 pairs and 0/64 individual answers through natural EOS** against the original assignment. Every arm also scored zero exact under the partner assignment. Each of the four registered groups missed its own bar. The native model failed on the training material as well as on new controlled wordings and within-TRAIN article components. Correct training improved one first-error position by one token and lost one by the same amount. No row got past the second proposal. [Raw-IDs grade](evidence/grade.json)
+[codex] Frozen, correctly fitted and exchanged checkpoints each scored **0/32 pairs and 0/64 individual answers through natural EOS** against the original assignment. Every arm also scored zero exact under the partner assignment. Each of the four registered groups missed its own bar. The native model failed on the training material as well as on new controlled wordings and within-TRAIN article components. Correct training improved one first-error position by one token and lost one by the same amount. No reply matched its reference beyond the first proposed token. [Raw-IDs grade](evidence/grade.json)
 
 ## What changed
 
@@ -28,6 +28,8 @@
 [codex] The stage used the previously compiled stock SM89 cubin, verified against original source and the 153-member trainer source ledger. The independent release review admitted the panel conditional on the bound plan before dispatch; the final signed digest inventory is in the [training FIT](FIT.md). The physical finite intervention changed an interior target without feeding it as an input: 12 gradient, 12 first-moment and four weight words changed while carry and shift stayed identical. The exact optimizer schedule and full-answer masks bound both fits. [Finite FIT](FIT-FINITE.md) · [Finite receipt](evidence/finite.json) · [Plan](evidence/plan.json)
 
 [codex] The host evaluator tests passed, including a separately run planted full-panel test. It scored every planted correct pair, only partner-assigned exactness on exchanged pairs, and zero complete answers on capped streams even when their first IDs were correct. Ordinary and canonical GPU output matched all 192 cold histories on original IDs, response bytes, stops and recorded state boundaries. These traces do not enumerate each internal route. The initial test build lacked an inherited compile-time fixture; we restored it from main and reran the suite before evaluation. The full Wick archive was extracted, its fit, finite, panel and cold inventories checked, and the small private Hub summary re-downloaded and verified at its revision. [Eval FIT](FIT-EVAL.md) · [Parity](evidence/parity.json) · [Seals](evidence/measurements.sha256) · [Restore receipt](evidence/restore.json)
+
+[codex] After capture, review added an explicit check that the grader’s truth digest matches the evaluation release and removed a trailing blank line from the trainer manifest. The archived source and binary inventories identify the versions used for measurement.
 
 ## Skills used
 
