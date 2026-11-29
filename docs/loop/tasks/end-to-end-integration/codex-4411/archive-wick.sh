@@ -45,7 +45,15 @@ regular_train_path(){
     local file=$1 real
     [[ -f $file && $file == "$runs/"* && ! $file =~ [[:space:]] ]] || fail "outside the TRAIN custody tree: $file"
     real=$(realpath -- "$file")
-    [[ $file == "$real" ]] || fail "symlink or unresolved TRAIN path: $file"
+    if [[ $file != "$real" ]]; then
+        # The signed build read this source through the 4411 crates directory alias.
+        # Preserve the signed archive member name while admitting only those source bytes.
+        local rotor=crates/uor-r4-native-vector/src/butterfly_rotor_v4.rs
+        [[ $file == "$root/$rotor" && ! -L $file &&
+           $real == "$runs/codex-4410-fact-credit.ywYEEPvn/optimizer-src/$rotor" &&
+           $(sha "$file") == 889b046d44cdedecf7683819a0229aafd5919cdc0bcf40606456c1e35bf32c6e ]] ||
+            fail "symlink or unresolved TRAIN path: $file"
+    fi
     case "$real" in
         *TRANSFER*|*/held*|*/reserve*|*/reasoning-*|*/chat-guard*) fail 'protected packet excluded from TRAIN custody';;
     esac

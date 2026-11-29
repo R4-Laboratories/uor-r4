@@ -1,5 +1,7 @@
 # [codex] Wick custody and independent TRAIN recovery
 
+[codex] The completed archive is in `custody-train-v2` at the run path below. The first custodian rejected a source path that the signed build accessed through a directory symlink. The corrected custodian admits exactly that original member name, resolved source path and signed file hash. A fresh archive retained 1,118 members. Its independent extraction reproduced the entire TRAIN packet and all five ordinary grades byte for byte. [Restore receipt](evidence/native-train-restore.json)
+
 Run this from Wick after the registered `train-run-v1` has both completed and sealed. Pass the directory containing `release-v2/` and `train-run-v1/`, and use a new custody name. A failed or interrupted archive attempt stays in its own directory.
 
 ```sh
@@ -14,7 +16,7 @@ The script checks the compressed stream, extracts it into a fresh directory, and
 The successful custody directory contains `4411-train-private.tar.zst`, its checksum, the sealed member ledger, the fresh extraction, and `verification.json`. A person with authorized private access can verify the raw archive independently using the manifest path reported in `verification.json`.
 
 ```sh
-cd "$run/custody-train-v1"
+cd "$run/custody-train-v2"
 sha256sum --strict -c archive.sha256
 restore=$(mktemp -d "$PWD/readback.XXXXXXXX")
 tar --zstd -xf 4411-train-private.tar.zst -C "$restore"
