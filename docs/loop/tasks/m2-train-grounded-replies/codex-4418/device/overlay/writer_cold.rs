@@ -69,6 +69,7 @@ struct Go {
     decision: String,
     author: String,
     binary: Pin,
+    stage_members: Pin,
     p4: Pin,
     tokenizer: Pin,
     fit_result: Pin,
@@ -209,6 +210,15 @@ pub fn released_cold(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &str)
         "library overrides forbidden",
     )?;
     go.binary.verify()?;
+    crate::writer_trial::verify_stage(&crate::writer_trial::Pin {
+        path: go
+            .stage_members
+            .path
+            .to_str()
+            .ok_or("non-UTF8 stage path")?
+            .into(),
+        sha256: go.stage_members.sha256.clone(),
+    })?;
     go.p4.verify()?;
     let tokenizer = load_tokenizer(&go.tokenizer.path)?;
     let input = tape(&go.blind.read()?, &tokenizer)?;
@@ -422,7 +432,7 @@ pub fn released_cold(go_path: &str, go_sha: &str, fit_path: &str, fit_sha: &str)
     }
     write_new(&go.out.join("gpu-generations.jsonl"), &captures)?;
     let info = json!({"schema":"uor-r4.4418-physical-replay/1","uuid":hex::encode(uuid),"sm":sm,
-        "turns":80,"cap":CAP,"physical_cuda":true,"fit_members":go.fit_members,"cubins":{"p4":hex::encode(Sha256::digest(include_bytes!(env!("P4_QUAL_CUBIN")))),"lexical":env!("LEXICAL_CUBIN_SHA"),"source":env!("SOURCE_ENTRY_CUBIN_SHA")},"fit_result":go.fit_result,"binary":go.binary,
+        "turns":80,"cap":CAP,"physical_cuda":true,"fit_members":go.fit_members,"cubins":{"p4":hex::encode(Sha256::digest(include_bytes!(env!("P4_QUAL_CUBIN")))),"lexical":env!("LEXICAL_CUBIN_SHA"),"source":env!("SOURCE_ENTRY_CUBIN_SHA")},"fit_result":go.fit_result,"binary":go.binary,"stage_members":go.stage_members,
         "artifact_sha256":ARTIFACT,"state_sha256":STATE,"tokenizer_sha256":go.tokenizer.sha256,
         "blind_sha256":PACKET,"captures_sha256":hex::encode(Sha256::digest(&captures))});
     write_new(

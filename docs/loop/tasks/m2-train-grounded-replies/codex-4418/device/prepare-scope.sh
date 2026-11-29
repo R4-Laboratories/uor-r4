@@ -47,10 +47,10 @@ cold)
             jq -nc --argjson seed "$seed" --arg mode "$mode" --argjson b "$(pin "$fitdir/$seed-$mode.uorpw")" \
                 '{seed:$seed,arm:$mode,bundle:$b}'
         done; done; } | jq -s . )
-    jq -n --arg uuid "$uuid" --arg out "$out" --argjson arms "$arms" --argjson p4 "$p" --argjson tok "$(pin "$tok")" \
+    jq -n --arg uuid "$uuid" --arg out "$out" --argjson stage "$stage" --argjson arms "$arms" --argjson p4 "$p" --argjson tok "$(pin "$tok")" \
         --argjson b "$(pin "$(dirname "$manifest")/uor-source-writer-device")" --argjson fit "$(pin "$trained")" \
         --argjson members "$(pin "$fitdir/members.sha256")" --argjson blind "$(pin "$r/codex-4418-ordinary-packet.6jxiCAfj/blind.jsonl")" '{
-        schema:"uor-r4.4418-physical-cold-go/1",decision:"GO",author:"codex",binary:$b,p4:$p4,tokenizer:$tok,
+        schema:"uor-r4.4418-physical-cold-go/1",decision:"GO",author:"codex",binary:$b,stage_members:$stage,p4:$p4,tokenizer:$tok,
         fit_result:$fit,fit_members:$members,blind:$blind,bundles:$arms,gpu_uuid_hex:$uuid,out:$out}'
     ;;
 *) exit 2;;
