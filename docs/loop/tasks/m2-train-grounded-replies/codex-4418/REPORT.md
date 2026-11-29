@@ -4,13 +4,15 @@
 
 [codex] [Registered comparison](SHEET.md). We trained four native full-vocabulary writers on all 36 development replies and replayed their saved weights. Source exposure worsened teacher-forced prediction at both seeds. The only adapted state was the 512-byte sparse writer. The prior, source reader and tokenizer stayed frozen. This experiment did not train a new general-purpose language model.
 
+[codex] Each of the five configurations gave **0/8 exact fit replies and 0/8 exact internal replies** in ordinary free generation. All 80 replies reached 32 tokens. Each configuration completed zero of two internal articles. The exposed arms changed all 16 token streams relative to their matched masked writers at each seed, and recovered zero complete replies. The registered advancement condition failed. No genuinely fresh data was opened. [Ordinary results](ordinary/trained-summary.json)
+
 ## What changed
 
 [codex] We connected the reader's elected source address to the native writer at each generated position. Both arms performed the same geometric source election. The masked writer used the reply's current carry and the exposed writer combined that carry with the state at the selected address. A verified NoSource or Inconclusive route kept the current carry. [Exact attachment and ordinary CLI](client/README.md)
 
 ## Measurements
 
-### Where the first wrong token moved in the cold device replay
+### Where the first wrong token moved in the ordinary client and cold device replay
 
 [codex] Frozen and both exposed writers missed the first token on all 16 prompts. Each masked writer got the opening right on two of the same prompts, one fit and one internal. Its first error moved to offset one on those two. Every other first error was at offset zero. All five configurations reached 32 tokens on every prompt.
 
@@ -20,6 +22,8 @@
 | Internal article 15, original passage, answer unsupported | `287, 261` (“ The”, “ a”) | Both emit `287, 824` (“ The”, “ us”) | Both open with `799` (“ We”) |
 
 [codex] On article 2 the first seed returned NoSource for both arms. The learned writer banks alone therefore account for the different first token in that comparison. The second seed selected original position 82. For article 15 the two seeds selected original positions 69 and 19, respectively. These are original current-user addresses on prompts whose passages do not supply the requested fact. The route verifies which token was used; evidence for the answer is a separate judgment.
+
+[codex] All 2,560 self-fed steps matched between the fresh Wick ordinary processes and the 4090 in original IDs, prefixes, source route and original occurrence, current and effective carry, elected slots, Q48 winner scores, ties and stop. The frozen attachment also reproduced every unbundled reply. On the internal sample the exposed writer changed the effective carry on 224/256 steps at seed 441600 and 192/256 at seed 441601. Both readers chose a source on three of the four unsupported internal prompts and were inconclusive on the fourth. Within each learned arm, both supported pairs changed output, and neither pair gave both correct answers. Neither qualified pair kept the correct answer. [Parity](ordinary/trained-parity.json) · [Scores by arm and split](ordinary/trained-summary.json)
 
 ### Ordinary frozen control
 
@@ -70,6 +74,8 @@
 ## Grading and human review
 
 [codex] The prospective sheet requested an agent prose ballot. I identified a conflict with charter §3.10, which requires deterministic grading and prohibits neural graders. A blinded agent inspection was made in error. Its judgments are excluded from the scores and advancement decision. The sealed packet can be assessed separately by people. The exact-reply and article criteria were registered before the run and are computed directly from original token IDs including EOS. No human ratings have been received. [Charter](../../../../../CHARTER.md) · [Human grading instructions](grading/README.md)
+
+[codex] Under Wick ZFS `/mnt/plexpool/uor-r4-corpus/runs/`, the qualified grade `codex-4418-qualified-grade.OOHBWEX4` has manifest `f153bf014c0541adc4cbd7a5ad937b11f1ef0e527309a2c968f40347e104bd30`. The separate archive `codex-4418-final-wick-custody.mEIT0DIc/evidence.tar.zst` contains 221 files. Its digest is `6f918f4d6a7e7870c8759f58e38b5e0b62cac96ede230a6caf6335b21717c6c5`; a fresh extraction verified all four source manifests. The human packet `codex-4418-human-ready.dDkpdHpJ` contains 80 blinded prompts and replies, instructions and a blank ballot. Its manifest is `269866a000e9fdfde42cea575727e760e94d510cc20a15f6fcc43e71c8631f68`. No target, seed or arm assignment appears in the packet.
 
 ## Skills used
 
