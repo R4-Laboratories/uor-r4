@@ -18,6 +18,7 @@ pub const PRIOR_WORDS: usize = 4095;
 const VOCAB: usize = PRIOR_WORDS + 1;
 const ROOT_OFFSET: usize = 70 + VOCAB;
 const CONTEXT: usize = 2048;
+const MAX_REGISTERED_ROWS: usize = 670;
 const THREADS: u32 = 128;
 const ONE_Q48: u64 = 1 << 48;
 const CUBIN: &[u8] = include_bytes!(env!("LEXICAL_CUBIN"));
@@ -187,6 +188,7 @@ impl Gpu {
     /// candidate order 1..4095. No gold input reaches feature capture.
     pub fn capture(&self, prefixes: &[Vec<u16>], priors: &[u64]) -> Result<Capture> {
         if prefixes.is_empty()
+            || prefixes.len() > MAX_REGISTERED_ROWS
             || prefixes.len().checked_mul(PRIOR_WORDS) != Some(priors.len())
             || priors.iter().any(|&mass| !(1..=ONE_Q48).contains(&mass))
         {

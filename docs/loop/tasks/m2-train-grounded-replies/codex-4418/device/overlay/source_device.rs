@@ -10,11 +10,8 @@ pub const WEIGHT_WORDS: usize = BANKS * SLOTS;
 pub const INACTIVE: u16 = u16::MAX;
 const CANDIDATE_WORDS: usize = BANKS + 3;
 pub const ELECTION_WORDS: usize = 7;
-pub const FIT_WORDS: usize = ELECTION_WORDS + 5 + 2 * BANKS;
 const MAX_PREFIX_IDS: usize = 2048;
 const MAX_ROWS: usize = 4096;
-const MAX_EVENTS: usize = 16_384;
-const MAX_SCORE_WORDS: usize = 8 * 1024 * 1024;
 
 const CUBIN: &[u8] = include_bytes!(env!("SOURCE_ENTRY_CUBIN"));
 pub const CUBIN_SHA: &str = env!("SOURCE_ENTRY_CUBIN_SHA");
@@ -33,23 +30,10 @@ pub struct Candidate {
     pub address: [u16; 3],
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Event {
-    pub row: usize,
-    pub gold: usize,
-}
-
 #[derive(Debug)]
 pub struct Read {
     pub scores: Vec<i32>,
     pub elections: Vec<i32>,
-}
-
-#[derive(Debug)]
-pub struct Fit {
-    pub scores: Vec<i32>,
-    pub trace: Vec<i32>,
-    pub weights: Vec<i16>,
 }
 
 struct PackedRows {
@@ -108,31 +92,6 @@ impl PackedRows {
         }
         Ok(packed)
     }
-
-    fn events(&self, events: &[Event]) -> Result<(Vec<u32>, usize)> {
-        check(
-            (1..=MAX_EVENTS).contains(&events.len()),
-            "invalid event extent",
-        )?;
-        let mut packed = Vec::with_capacity(events.len() * 3);
-        let mut score_offset = 0usize;
-        for event in events {
-            check(event.row < self.rows.len() / 2, "event row out of bounds")?;
-            let count = self.rows[2 * event.row + 1] as usize;
-            check(
-                count > 1 && event.gold < count,
-                "fit event needs gold and a distinct rival",
-            )?;
-            packed.extend([
-                u32::try_from(event.row)?,
-                u32::try_from(event.gold)?,
-                u32::try_from(score_offset)?,
-            ]);
-            score_offset += count;
-            check(score_offset <= MAX_SCORE_WORDS, "fit score tape too large")?;
-        }
-        Ok((packed, score_offset))
-    }
 }
 
 fn grid(blocks: usize) -> Result<LaunchConfig> {
@@ -146,7 +105,6 @@ fn grid(blocks: usize) -> Result<LaunchConfig> {
 pub struct SourceEntryGpu {
     stream: Arc<CudaStream>,
     evaluate: CudaFunction,
-    fit: CudaFunction,
 }
 
 impl SourceEntryGpu {
@@ -160,7 +118,6 @@ impl SourceEntryGpu {
         Ok(Self {
             stream: ctx.default_stream(),
             evaluate: module.load_function("source_entry_evaluate")?,
-            fit: module.load_function("source_entry_fit")?,
         })
     }
 
@@ -187,39 +144,6 @@ impl SourceEntryGpu {
         Ok(Read {
             scores: self.stream.clone_dtoh(&scores)?,
             elections: self.stream.clone_dtoh(&elections)?,
-        })
-    }
-
-    pub fn fit(
-        &self,
-        weights: &[i16; WEIGHT_WORDS],
-        rows: &[Vec<Candidate>],
-        events: &[Event],
-    ) -> Result<Fit> {
-        let packed = PackedRows::new(rows)?;
-        let (packed_events, score_words) = packed.events(events)?;
-        let candidates = self.stream.clone_htod(&packed.candidates)?;
-        let bounds = self.stream.clone_htod(&packed.rows)?;
-        let event_words = self.stream.clone_htod(&packed_events)?;
-        let event_count = u32::try_from(events.len())?;
-        let mut device_weights = self.stream.clone_htod(weights)?;
-        let mut scores = self.stream.alloc_zeros::<i32>(score_words)?;
-        let mut trace = self.stream.alloc_zeros::<i32>(events.len() * FIT_WORDS)?;
-        let mut args = self.stream.launch_builder(&self.fit);
-        args.arg(&candidates)
-            .arg(&bounds)
-            .arg(&event_words)
-            .arg(&event_count)
-            .arg(&mut device_weights)
-            .arg(&mut scores)
-            .arg(&mut trace);
-        // SAFETY: PackedRows validates candidate, event and output bounds.
-        // Exactly one synchronous block serializes training order.
-        unsafe { args.launch(grid(1)?)? };
-        Ok(Fit {
-            scores: self.stream.clone_dtoh(&scores)?,
-            trace: self.stream.clone_dtoh(&trace)?,
-            weights: self.stream.clone_dtoh(&device_weights)?,
         })
     }
 }
@@ -249,14 +173,11 @@ mod tests {
         assert_eq!(packed.candidates[8..11], [9, 10, 0]);
         assert_eq!(packed.candidates[19..22], [10, 10, 1]);
         assert_eq!(packed.candidates[30..33], [INACTIVE; 3]);
-        let events = [Event { row: 0, gold: 2 }, Event { row: 0, gold: 1 }];
-        assert_eq!(packed.events(&events)?, (vec![0, 2, 0, 0, 1, 3], 6));
         row[1].address[2] = 0;
         assert!(PackedRows::new(&[row.clone()]).is_err());
         row[1].address[2] = 1;
         row[1].slots[2] = 4096;
         assert!(PackedRows::new(&[row]).is_err());
-        assert!(packed.events(&[Event { row: 0, gold: 3 }]).is_err());
         Ok(())
     }
 }

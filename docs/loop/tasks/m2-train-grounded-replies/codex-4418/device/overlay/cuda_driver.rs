@@ -49,9 +49,9 @@ fn kernel(image: Image, name: &str) -> Result<Kernel> {
 fn check_launch(kernel: Kernel, cfg: &LaunchConfig, argc: usize) -> Result<()> {
     let (args, threads, max_blocks) = match kernel {
         Kernel::Prior => (41, 256, 64),
-        Kernel::Capture => (5, 128, 1),
+        Kernel::Capture => (5, 128, 6),
         Kernel::Fit => (12, 128, 1),
-        Kernel::Evaluate => (10, 128, 128),
+        Kernel::Evaluate => (10, 128, 670),
         Kernel::SourceEvaluate => (5, 128, 4096),
     };
     let (x, y, z) = cfg.grid_dim;
@@ -436,6 +436,7 @@ mod tests {
         for mut image in [
             include_bytes!(env!("P4_QUAL_CUBIN")).to_vec(),
             include_bytes!(env!("LEXICAL_CUBIN")).to_vec(),
+            include_bytes!(env!("SOURCE_ENTRY_CUBIN")).to_vec(),
         ] {
             check_cubin(&image)?;
             assert!(check_cubin(&image[..63]).is_err());
@@ -454,9 +455,28 @@ mod tests {
 
     #[test]
     fn refuses_extra_kernel_and_wrong_launch_shape() -> Result<()> {
-        assert_eq!(kernel(Image::P4, "p4_parity_batch_kernel")?, Kernel::Prior);
+        let entries = [
+            (Image::P4, "p4_parity_batch_kernel", Kernel::Prior),
+            (Image::Lexical, "lexical_capture", Kernel::Capture),
+            (Image::Lexical, "lexical_fit", Kernel::Fit),
+            (Image::Lexical, "lexical_evaluate", Kernel::Evaluate),
+            (
+                Image::Source,
+                "source_entry_evaluate",
+                Kernel::SourceEvaluate,
+            ),
+        ];
+        for &(image, name, expected) in &entries {
+            assert_eq!(kernel(image, name)?, expected);
+            for &other in &[Image::P4, Image::Lexical, Image::Source] {
+                if other != image {
+                    assert!(kernel(other, name).is_err());
+                }
+            }
+        }
         assert!(kernel(Image::P4, "p4_bar_a_windows_kernel").is_err());
         assert!(kernel(Image::P4, "lexical_fit").is_err());
+        assert!(kernel(Image::Source, "source_entry_fit").is_err());
         let mut cfg = LaunchConfig {
             grid_dim: (64, 1, 1),
             block_dim: (256, 1, 1),
@@ -472,6 +492,35 @@ mod tests {
         cfg.block_dim = (256, 1, 1);
         cfg.grid_dim = (65, 1, 1);
         assert!(check_launch(Kernel::Prior, &cfg, 41).is_err());
+        let capture = LaunchConfig {
+            grid_dim: (6, 1, 1),
+            block_dim: (128, 1, 1),
+            shared_mem_bytes: 0,
+        };
+        check_launch(Kernel::Capture, &capture, 5)?;
+        assert!(check_launch(
+            Kernel::Capture,
+            &LaunchConfig {
+                grid_dim: (7, 1, 1),
+                ..capture
+            },
+            5
+        )
+        .is_err());
+        let evaluate = LaunchConfig {
+            grid_dim: (670, 1, 1),
+            ..capture
+        };
+        check_launch(Kernel::Evaluate, &evaluate, 10)?;
+        assert!(check_launch(
+            Kernel::Evaluate,
+            &LaunchConfig {
+                grid_dim: (671, 1, 1),
+                ..evaluate
+            },
+            10
+        )
+        .is_err());
         Ok(())
     }
 }
