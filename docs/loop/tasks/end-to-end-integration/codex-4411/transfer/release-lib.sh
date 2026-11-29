@@ -53,15 +53,35 @@ verify_transfer_custody(){
     printf '%s\n' "$declared"
 }
 
+verify_native_run_seal(){
+    local run=$1 manifest=$2 seal_pin=$3 digest declared pattern
+    local records=()
+    [[ $(sha "$run/SEALED") == "$seal_pin" ]] || fail 'native run seal digest differs'
+    mapfile -t records < "$run/SEALED"
+    pattern='^([0-9a-f]{64})  (/[^[:cntrl:]]+)$'
+    [[ ${#records[@]} == 1 && ${records[0]} =~ $pattern ]] || fail 'expected one native run seal record'
+    digest=${BASH_REMATCH[1]}; declared=${BASH_REMATCH[2]}
+    [[ $(realpath -e -- "$declared") == "$(realpath -e -- "$manifest")" &&
+       $(sha "$manifest") == "$digest" ]] || fail 'native run seal points to the wrong member manifest'
+    awk '
+        {
+            digest=substr($0,1,64)
+            name=substr($0,69)
+            if (length(digest)!=64 || digest~/[^0-9a-f]/ || substr($0,65,4)!="  ./" ||
+                name=="" || name~/^\/|\/\/|(^|\/)\.\.?($|\/)/ || seen[name]++) exit 1
+        }
+        END { if (NR==0) exit 1 }
+    ' "$manifest" || fail 'invalid or duplicate native run member destination'
+}
+
 verify_train_origin(){
     local seal_sha=$1 members="$stage/train-run-v1-members.sha256"
     local arm key checkpoint identity fit_mask
     [[ $(sha "$train_go") == "$train_go_sha" && $(sha "$train_fit") == "$train_fit_sha" ]]
     [[ -r "$train/SEALED" && -r "$train/exit-code" && -s "$train/ENDED" ]] ||
         fail 'TRAIN has no successful completed origin to qualify'
-    [[ $(cat "$train/exit-code") == 0 && $(sha "$train/SEALED") == "$seal_sha" &&
-       $(cat "$train/SEALED") == "$(sha "$members")  $members" ]] ||
-        fail 'TRAIN origin status or seal differs from the supplied pin'
+    [[ $(cat "$train/exit-code") == 0 ]] || fail 'TRAIN origin did not complete successfully'
+    verify_native_run_seal "$train" "$members" "$seal_sha"
     (cd "$train"; sha256sum --strict --quiet -c "$members")
     grep -Fx "$train_go_sha  $train_go" "$train/authorization.sha256" >/dev/null
     grep -Fx "$train_fit_sha  $train_fit" "$train/authorization.sha256" >/dev/null

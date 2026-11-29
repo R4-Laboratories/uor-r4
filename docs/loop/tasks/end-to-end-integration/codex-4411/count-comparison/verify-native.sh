@@ -21,6 +21,27 @@ check_file(){
     printf '%s\n' "$actual"
 }
 
+verify_native_run_seal(){
+    local run=$1 manifest=$2 seal_pin=$3 digest declared pattern
+    local records=()
+    [[ $(sha "$run/SEALED") == "$seal_pin" ]] || fail 'native run seal digest differs'
+    mapfile -t records < "$run/SEALED"
+    pattern='^([0-9a-f]{64})  (/[^[:cntrl:]]+)$'
+    [[ ${#records[@]} == 1 && ${records[0]} =~ $pattern ]] || fail 'expected one native run seal record'
+    digest=${BASH_REMATCH[1]}; declared=${BASH_REMATCH[2]}
+    [[ $(realpath -e -- "$declared") == "$(realpath -e -- "$manifest")" &&
+       $(sha "$manifest") == "$digest" ]] || fail 'native run seal points to the wrong member manifest'
+    awk '
+        {
+            digest=substr($0,1,64)
+            name=substr($0,69)
+            if (length(digest)!=64 || digest~/[^0-9a-f]/ || substr($0,65,4)!="  ./" ||
+                name=="" || name~/^\/|\/\/|(^|\/)\.\.?($|\/)/ || seen[name]++) exit 1
+        }
+        END { if (NR==0) exit 1 }
+    ' "$manifest" || fail 'invalid or duplicate native run member destination'
+}
+
 ready(){
     local dir="$run/$1"
     [[ -f "$dir/checkpoint.sha256" && -f "$dir/ordinary/manifest.json" &&
@@ -121,9 +142,9 @@ main(){
             fail 'native TRAIN is unfinished; full comparison is unavailable'
         local members
         members="$(dirname "$run")/$(basename "$run")-members.sha256"
-        [[ $(sha "$run/SEALED") == "$6" && $(cat "$run/SEALED") == "$(sha "$members")  $members" &&
-           $(cat "$run/exit-code") == 0 && $(sha "$run/grade.json") == "$5" ]] ||
-            fail 'native run seal, exit, or grade digest differs'
+        verify_native_run_seal "$run" "$members" "$6"
+        [[ $(cat "$run/exit-code") == 0 && $(sha "$run/grade.json") == "$5" ]] ||
+            fail 'native run exit or grade digest differs'
         grep -Fx "$5  ./grade.json" "$members" >/dev/null || fail 'native grade is absent from the run seal'
         (cd "$run"; sha256sum --strict --quiet -c "$members")
         jq -e --arg proj "$(pin projection)" '

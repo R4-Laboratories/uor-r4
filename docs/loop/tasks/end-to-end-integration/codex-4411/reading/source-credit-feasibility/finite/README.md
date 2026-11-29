@@ -1,0 +1,33 @@
+# Four-lane source-credit omission fixture
+
+This host fixture checks the signed snapshot, four-lane reduction and K/V-only omission arithmetic. It uses the source positions, prediction times and lane selectors from the first block of the authenticated [natural-credit packet](../../natural-credit-matches/packet/README.md). All gradient words and independent stock references are synthetic. The Wick runner reads the compact receipt and treatment projection only.
+
+The five-word flat layout represents another bank, the contiguous K/V/Q banks, and a final other-bank word. One signed 64-bit word stands in for each bank. The fixture accumulates position contributions in backward time, then stores the unsigned after-minus-before difference at each original forward position, interpreted as signed `i64`. The host reducer uses wrapping addition, as the [4410 observer](../../../../codex-4410/device/observer.patch#L82) does when [reconstructing its isolated stock banks](../../../../codex-4410/device/src/main.rs#L340). This matches the [stock CUDA helper's unsigned 64-bit atomic addition on signed words](../../../../antigravity-7/butterfly-v4/src/butterfly_kernels_v4.cu#L191).
+
+The per-lane observations must reconstruct each lane's K/V/Q words from four independently specified full flat references. Those full references must reduce to a separately specified stock group. An omission subtracts only the selected K and V contributions from that same group. Q and both other-bank sentinel words retain their exact bit patterns.
+
+| Treatment | K removed | V removed | Resulting flat words |
+| --- | ---: | ---: | --- |
+| Null | 0 | 0 | `[46, 214, 8, 106, -46]` |
+| Requested | 0 | 12 | `[46, 214, -4, 106, -46]` |
+| Rival | 48 | 22 | `[46, 166, -14, 106, -46]` |
+
+The requested K subtotal crosses the signed wrap boundary and cancels to zero with a nonzero contribution from every lane. Explicit before-and-after snapshots test both directions across that boundary. Four wrong-site positions also have valid, nonzero synthetic credit. The selector rejects this same-width decoy, and the fixture verifies that a width-only policy would produce the wrong witness. Opposite one-word corrections to two lane references preserve the full group exactly but fail individual conservation. Mutating an unrelated group word fails the full-group reconstruction.
+
+## Wick reproduction
+
+Stage `source_credit.rs` and `run-wick.sh` together and invoke:
+
+```sh
+./run-wick.sh /mnt/plexpool/uor-r4-corpus/runs/NEW-FINITE-SOURCE-CREDIT
+```
+
+The completed run is at `/mnt/plexpool/uor-r4-corpus/runs/codex-4411-natural-credit.nbwttXcj/finite-credit-run-v1`. Its member manifest SHA-256 is `64cc83c4b66eea0346402d7e0dcda88e1e576367e59d55f06ddc717a627df67f`. The text receipt SHA-256 is `a847792197e2457cd5d9a269ecdd524bfe2cd4bbb293f685a8dfbad9189f26e1`. The dependency-free Rust tool runs without a model or GPU and needs no held data.
+
+## Physical device test still needed
+
+1. Use the pinned 4411 stock cubin and the 4410 observer rebased onto that exact CUDA source. For a physical finite fixture, measure four-block stock loss, supervision, final carry and shift, and the full flat gradient from reset. Then replay each of the four lanes independently from the same starting state. Compare each observer read with an uninstrumented one-block stock launch, including the full flat buffer, loss, count, and final state. The 4410 snapshot is valid only with a single block because the observed banks are shared across blocks.
+2. Compare the observed per-time K/V/Q sums to each full isolated stock bank. Compare the wrapping sum of all four full isolated buffers to the observed four-block stock buffer word for word. Also compare per-lane loss/count and terminal state to their four-block counterpart. A cancellation or time-index error can preserve the complete sum, so qualify source membership independently. A planted nonzero same-width wrong-time control and a separate in-kernel finite subtraction or write-gate oracle should agree on the selected absolute times and banks.
+3. For the physical omission test, leave the cached forward trajectory, aligned targets and ordinary masks intact. Subtract only the approved K/V writes and read back the entire flat gradient. Check null, requested, rival, and the planted signed-cancellation case against the independent device oracle. Verify Q and unrelated banks bit for bit. Before drawing a conclusion about effective updates, run the stock optimizer from identical parameters, moments, seed and step and compare saved state and rounded words. Model behavior and ordinary output require their own matched measurement.
+
+The fixture establishes signed host arithmetic and fail-closed joins. A passing fixture does not establish the physical device attribution, optimizer response, or ordinary model behavior.
