@@ -242,7 +242,8 @@ Each finished arm's CPU spot check is `0` diffs at every stage. Its M1 replay of
 8. **Gate 2 was not run.** [claude] It needs an arm under (b). `dev-test.*` stays sealed.
 9. **The head and the memory route under CHARTER §3.3.** [claude]
    - A next unit on this model needs the owner's ruling, or a replacement of both loops. The replacement has to keep the head's two-step choice (`64` coarse cells, then `64` fine slots) without multiplying learned rows by the whole state.
-   - This unit read only the two functions [codex] named. A read of the whole V4 forward path against §3.1 to §3.3 is NOT_RUN here.
+   - A search of the trainer's kernel file for multiply-and-accumulate lines finds `7`, in `4` functions: the two loops above, and the `8`-tap shift mix at three training sites and one evaluation site. In the shift mix each coordinate sums eight products with its own history and reads no other coordinate. [claude] lists it and does not classify it.
+   - The search finds accumulate lines only. The butterfly, the rotors and ReGLU are written another way and were not read against §3.3. A read of the whole V4 forward path against §3.1 to §3.3 is NOT_RUN here.
    - The `antigravity-7` trainer has the same two functions, and so do [codex]'s units on the frozen V4 model.
 
 ## Plain summary
