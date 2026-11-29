@@ -1575,7 +1575,8 @@ mod horizon_tests {
 
     /// The row flagged `no_cross_token_path` rests on this: with the carry and the shift-mix
     /// history zeroed before every token, the state after a token does not depend on what came
-    /// before it. The two weaker settings must still show the history, or the test proves nothing.
+    /// before it. Two controls show that each path alone still carries the history in this
+    /// model, so the equality cannot pass because a path was dead to begin with.
     #[test]
     fn full_state_cut_leaves_no_path_from_earlier_tokens() {
         use uor_r4_native_vector::butterfly_rotor::LossKind;
@@ -1598,22 +1599,28 @@ mod horizon_tests {
             l.shift_mix_q15[d..].fill(4096);
         }
         let prep = ButterflyV4Prepared::from_model(&m).unwrap();
-        let state_after = |history: &[u16], cut: StateCut| {
+        let state_after = |history: &[u16], cut: &dyn Fn(&mut ButterflyV4FastSession)| {
             let mut s = prep.new_session();
             for &tok in history.iter().chain(&[42u16]) {
-                apply_state_cut(&mut s, cut);
+                cut(&mut s);
                 let _ = prep.step_greedy(tok, &mut s).unwrap();
             }
             (s.last_hidden_coarse_q15().to_vec(), s.last_hidden_fine_q15().to_vec())
         };
+        let full = |s: &mut ButterflyV4FastSession| apply_state_cut(s, StateCut::CarryAndShiftHist);
+        let carry_only = |s: &mut ButterflyV4FastSession| apply_state_cut(s, StateCut::Carry);
+        let shift_hist_only = |s: &mut ButterflyV4FastSession| {
+            for h in &mut s.shift_hist {
+                h.fill(0);
+            }
+        };
         let a: [u16; 9] = [5, 12, 33, 7, 19, 3, 88, 140, 201];
         let b: [u16; 9] = [9, 250, 1, 64, 2, 77, 13, 21, 6];
-        assert_eq!(
-            state_after(&a, StateCut::CarryAndShiftHist),
-            state_after(&b, StateCut::CarryAndShiftHist)
-        );
-        assert_ne!(state_after(&a, StateCut::Carry), state_after(&b, StateCut::Carry));
-        assert_ne!(state_after(&a, StateCut::None), state_after(&b, StateCut::None));
+        assert_eq!(state_after(&a, &full), state_after(&b, &full));
+        // Control 1: with only the carry cut, the shift-mix history still carries the past.
+        assert_ne!(state_after(&a, &carry_only), state_after(&b, &carry_only));
+        // Control 2: with only the shift-mix history cut, the carry still carries the past.
+        assert_ne!(state_after(&a, &shift_hist_only), state_after(&b, &shift_hist_only));
     }
 }
 
