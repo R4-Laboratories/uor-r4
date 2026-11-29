@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { cpus } from "node:os";
 
 const [wasm, shim, chrome, native, model, tokenizer, manifest, messages, out] = process.argv.slice(2);
 assert.equal(process.argv.length, 11, "expected nine arguments");
@@ -98,6 +99,16 @@ try {
         browser_version:spawnSync(chrome,["--version"],{encoding:"utf8"}).stdout.trim(),
         user_agent:raw.userAgent, wasm_bytes:(await readFile(wasm)).length, files, rows,
         exact_native_trace_and_stdout:true, wrong_manifest_rejected_before_trace:true};
+    const calls = raw.cases.map(({message,cap,valid,initialBytes,finalBytes,elapsedMs}) => {
+        assert(initialBytes > 0 && initialBytes % 65536 === 0);
+        assert(finalBytes >= initialBytes && finalBytes % 65536 === 0);
+        assert(Number.isFinite(elapsedMs) && elapsedMs >= 0);
+        return {message,cap,valid,initial_linear_bytes:initialBytes,final_linear_bytes:finalBytes,
+            wasi_start_wall_ms:elapsedMs};
+    });
+    const footprint = {schema:"uor-r4.4411-finite-browser-footprint/1", files, browser:receipt.browser_version,
+        cpu:cpus()[0].model, wasm_bytes:receipt.wasm_bytes, model_bytes:(await readFile(model)).length, calls};
+    await writeFile(join(out,"footprint.json"),JSON.stringify(footprint,null,2) + "\n",{flag:"wx"});
     await writeFile(join(out,"receipt.json"),JSON.stringify(receipt,null,2) + "\n",{flag:"wx"});
     console.log(JSON.stringify(receipt));
 } finally {

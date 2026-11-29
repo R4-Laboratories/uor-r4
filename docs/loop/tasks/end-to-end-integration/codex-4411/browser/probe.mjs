@@ -24,11 +24,16 @@ async function replay() {
             "model", "tokenizer", message, String(cap), "--trace", "trace"];
         const wasi = new WASI(args, [], fds);
         const instance = await WebAssembly.instantiate(module, {wasi_snapshot_preview1: wasi.wasiImport});
+        const initialBytes = instance.exports.memory.buffer.byteLength;
+        const started = performance.now();
         const code = wasi.start(instance);
+        const elapsedMs = performance.now() - started;
+        const finalBytes = instance.exports.memory.buffer.byteLength;
         const traceFile = dir.dir.contents.get("trace");
         const trace = traceFile ? JSON.parse(new TextDecoder().decode(traceFile.data)) : null;
         const stdoutHex = Array.from(stdout.data, b => b.toString(16).padStart(2, "0")).join("");
-        cases.push({message, cap, valid, code, stdoutHex, stderr: new TextDecoder().decode(stderr.data), trace});
+        cases.push({message, cap, valid, code, stdoutHex, stderr: new TextDecoder().decode(stderr.data), trace,
+            initialBytes, finalBytes, elapsedMs});
     }
     return {userAgent: navigator.userAgent, cases};
 }
