@@ -1,0 +1,5 @@
+# [codex] Independent review of the physical count fit
+
+[codex] Reviewer chat 01a224d1-4ec6-7bb3-ba4d-5f3a7af331d1 reviewed the source, custody, open roadmap item and Wick's concurrent training. It approved one RTX 4090 for finite controls under the shared cap. The revised driver is 40d60617a01ae89cfdb5b68cca6f4a4af1bbef43aa9bf72075f16949bfd30a29. The continuation fixture is ae649513ff54eed24c8e5748c82de25a87e0f1a1d5bab2716e1afd0f156ad1bc. The fit sheet is e3afd8a24b900ad624b8b9167a076ab93557972be17b832bb7abf481eda4f7ce.
+
+[codex] The reviewer required nonzero observations at every depth on each side of the split, both disjoint and continuation reorders, the production exact-budget GPU merger on known cells, whole-stream and table equality, independent rank and cold replay, and explicit rejection of wrong build and GO bindings. Full dispatch needs the physical finite receipt, the reviewed driver and binaries, actual free disk and inode counts, open-file limit, correct UUID, live lease, preflight binding and a separate top-session GO. The provider quote for the finite run was $0.948 per hour with a watcher and verified Wick readback before teardown.
