@@ -21,3 +21,9 @@ jq -n --slurpfile truth TRAIN_PACKET/truth.json \
 jq -n --slurpfile truth TRAIN_PACKET/truth.json --slurpfile projection TRAIN_PACKET/projection.json \
   --slurpfile census TRAIN_PACKET/census.json -f source-encoding.jq
 ```
+
+## [codex] First completed weight fit on TRAIN
+
+[codex] After 768 write-only updates on Wick, 11,258 of 12,288 allowed key/value parameter words differed from the parent. All other weights and protected moments passed their checks. Ordinary generation completed 2/96 references through EOS and 0/24 four-reply articles. Those two successes were the same unaffected question with answer `1873` in both versions of one article. The fitted model emitted `1873` on 53/96 questions and `1875` on 20/96, always reaching EOS on those 73 replies. The requested answer was `1873` on two rows and `1875` on none. [Verified single-arm counts](../evidence/write-train.json) · [Repeated answers and exact rows](../evidence/write-modal.json)
+
+[codex] The first wrong ID moved later on 41 rows, became exact on two, moved earlier on two, and stayed at the same offset on 51. All 55 correct first IDs were the standalone space (223). Neither side of any edited-year pair emitted the complete shared prefix followed by its requested distinguishing digit. Of 48 individual year decisions, 46 departed before that digit, one emitted the rival digit and one emitted a third ID. Across the 48 question-switch pairs, zero selected both requested IDs. The two complete positive rows alone give no evidence of following the factual edit. The self-fed CUDA replay matched the ordinary capture across all 954 recorded boundaries. Query-only, joint and exchanged fits are required for the registered TRAIN decision. [Paired distinguishing choices](../evidence/write-distinguishing-id.json)
