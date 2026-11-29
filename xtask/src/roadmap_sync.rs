@@ -1048,10 +1048,17 @@ fn tracker_home(repo: &str) -> Result<(), String> {
     if repo.eq_ignore_ascii_case(roadmap::ISSUES_REPO) {
         return Ok(());
     }
+    let advice = if repo.eq_ignore_ascii_case(crate::github::LEGACY_REPO) {
+        format!(
+            "the tracker and every roadmap issue moved from {repo} to {} on 28 Nov 2026, so sync there",
+            roadmap::ISSUES_REPO
+        )
+    } else {
+        format!("migrate the tracker to {repo} and point roadmap::ISSUES_REPO at it before syncing there")
+    };
     Err(format!(
         "roadmap sync: docs/roadmap/issues.json and the M1..M8 issues (#{}..#{}) are numbered in {}, \
-         and the same numbers in {repo} are other issues; migrate the tracker to {repo} and point \
-         roadmap::ISSUES_REPO at it before syncing there",
+         and the same numbers in {repo} are other issues; {advice}",
         MILESTONE_ISSUES[0],
         MILESTONE_ISSUES[7],
         roadmap::ISSUES_REPO
@@ -1690,11 +1697,13 @@ mod tests {
         let err = tracker_home(crate::github::LEGACY_REPO).unwrap_err();
         assert!(
             err.contains(roadmap::ISSUES_REPO)
-                && err.contains("migrate")
+                && err.contains("moved from")
+                && !err.contains("migrate")
                 && err.contains("#25..#32"),
             "{err}"
         );
-        assert!(tracker_home("someone/else").is_err());
+        let err = tracker_home("someone/else").unwrap_err();
+        assert!(err.contains("migrate the tracker to someone/else"), "{err}");
         // The tracker's own repository, the default target, passes in any case GitHub accepts.
         assert_eq!(DEFAULT_REPO, roadmap::ISSUES_REPO);
         assert!(tracker_home(roadmap::ISSUES_REPO).is_ok());
@@ -1706,7 +1715,10 @@ mod tests {
         // The refusal comes before the item files or GitHub are touched: no root is needed.
         let args = ["--repo".to_string(), crate::github::LEGACY_REPO.to_string()];
         let err = run(Path::new("/nonexistent"), &args).unwrap_err();
-        assert!(err.contains("migrate the tracker"), "{err}");
+        assert!(
+            err.contains("are other issues; the tracker and every roadmap issue moved"),
+            "{err}"
+        );
     }
 
     /// The milestone issues this tool splices are the ones the loop's registry names.
