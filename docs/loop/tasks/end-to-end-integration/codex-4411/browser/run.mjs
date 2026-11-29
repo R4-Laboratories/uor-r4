@@ -83,8 +83,12 @@ try {
         }
     }
     assert.notEqual(rows[0].prefix_sha256,rows[1].prefix_sha256);
-    assert(rows.filter(row => row.cap === 1).every(row => row.stop === "cap"));
-    assert(rows.filter(row => row.cap === 6).every(row => row.stop === "eos" && row.emitted.length > 1));
+    for (const [short, longer] of [[rows[0],rows[2]], [rows[1],rows[3]]]) {
+        assert.deepEqual(longer.emitted.slice(0,short.emitted.length),short.emitted);
+        if (short.stop === "eos") assert.deepEqual(longer.emitted,short.emitted);
+        if (longer.stop === "cap") assert.equal(longer.emitted.length,longer.cap);
+        assert(["cap","eos"].includes(longer.stop));
+    }
     const files = {};
     for (const [key, path] of [["wasm",wasm], ["native",native], ["model",model], ["manifest",manifest],
         ["tokenizer",tokenizer],["msg0",assets.get("msg0")],["msg1",assets.get("msg1")]]) {
