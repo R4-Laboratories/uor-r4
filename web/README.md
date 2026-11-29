@@ -9,7 +9,7 @@ The WASM bundle, the demo stack, the tokenizer, the page-load/worker/parity chec
 Build the `crates/uor-r4-integer` (`serving-wasm`) WebAssembly bundle into the gitignored `web/studio/pkg/` directory, generate the deterministic synthetic stack fixture (`synthetic-stack.lut`), and run the automated Studio worker verification and D11 instruction audit:
 
 ```sh
-RUSTFLAGS="-C target-feature=-simd128" wasm-pack build crates/uor-r4-integer --target web --no-opt --out-dir ../../web/studio/pkg -- --features serving-wasm
+RUSTFLAGS="-C target-feature=-simd128" wasm-pack build crates/uor-r4-integer --target web --no-opt --out-dir ../../web/studio/pkg -- --features reader-serving
 ~/.cargo/bin/cargo run -p uor-r4-integer --features serving-wasm --bin mk-synthetic-stack -- 5 web/studio/pkg/synthetic-stack.lut
 node web/studio/verify_studio_worker.mjs
 node web/studio/verify_studio_page.mjs   # static page-load references; --strict-router also covers the demo page

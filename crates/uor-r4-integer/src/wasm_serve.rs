@@ -329,7 +329,8 @@ pub fn wasm_discrete_predict(handle: u32, ids: &[u32]) -> Result<String, String>
 pub fn wasm_discrete_info(handle: u32) -> Result<String, String> {
     with_discrete(handle, |slot| {
         let shape = slot.model.shape();
-        let out = serde_json::json!({
+        #[cfg_attr(not(feature = "reader-serving"), allow(unused_mut))]
+        let mut out = serde_json::json!({
             "schema": "uor-r4.wasm-discrete-info/1",
             "artifact_sha256": slot.model.artifact_sha256(),
             "vocabulary": shape.vocabulary,
@@ -342,6 +343,38 @@ pub fn wasm_discrete_info(handle: u32) -> Result<String, String> {
             "read_sweeps": shape.read_sweeps,
             "seed": shape.seed,
             "epoch": shape.epoch,
+        });
+        // SHA-256 of the carried question reader file, or null when the
+        // artifact carries none.
+        #[cfg(feature = "reader-serving")]
+        {
+            out["question_reader_sha256"] = serde_json::json!(slot.model.question_reader_sha256());
+        }
+        serde_json::to_string(&out).map_err(|e| e.to_string())
+    })
+}
+
+/// Answer a prompt with the question reader a discrete artifact carries
+/// (`uor-r4.lut-discrete-question-reader/1`): at most `limit` reply token
+/// ids. The ids come from `IntegerDiscreteModel::question_reply`, the call
+/// the `question-reader-d11` command answers through; nothing is decided
+/// here. An artifact with no reader and a prompt id past the vocabulary are
+/// refused.
+#[cfg(feature = "reader-serving")]
+#[inline(never)]
+pub fn wasm_discrete_reply(handle: u32, ids: &[u32], limit: u32) -> Result<String, String> {
+    with_discrete(handle, |slot| {
+        let reply = slot
+            .model
+            .question_reply(ids, limit as usize)
+            .map_err(|e| e.to_string())?;
+        let out = serde_json::json!({
+            "schema": "uor-r4.wasm-discrete-reply/1",
+            "artifact_sha256": slot.model.artifact_sha256(),
+            "question_reader_sha256": slot.model.question_reader_sha256(),
+            "prompt_tokens": ids.len(),
+            "limit": limit,
+            "reply": reply,
         });
         serde_json::to_string(&out).map_err(|e| e.to_string())
     })
