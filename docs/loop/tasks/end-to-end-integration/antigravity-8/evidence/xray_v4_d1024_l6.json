@@ -3,7 +3,7 @@
     "final_h_norm_rms": 40095,
     "head_proj_coarse_delta_rms": 13279,
     "head_proj_fine_delta_rms": 18433,
-    "instrument_parity_checked_tokens": 256,
+    "instrument_parity_checked_tokens": 3989,
     "instrument_parity_diffs": 0,
     "per_layer": [
       {
@@ -98,6 +98,22 @@
   },
   "artifact_bytes": 21734468,
   "artifact_sha256": "e0100cc7b03bbeb7a39f9080816f03221ec13f87740ff7c0a5b32f18f8f5e871",
+  "definitions": {
+    "ablation.no_cross_token_path": "true when the edit leaves no path from earlier tokens; the tool refuses to write a report unless shuf_delta is exactly 0 on such a row",
+    "ablation.zero_carry_and_shift_hist_each_token": "weights untouched, carry and shift-mix history zeroed before each token: current token only",
+    "ablation.zero_carry_each_token": "weights untouched, carry zeroed before each token: no memory beyond the 7 shift-mix taps per layer",
+    "ablation.zero_s3_block_output": "value_out diag zeroed: the whole S3 block output is 0, which removes every path from earlier tokens and the current token's own S3 write; not a carry-only ablation",
+    "activation_census.live_gate_keep_pm": "1000 minus the mean S3 write gate over all quaternions and traced tokens; a mean, so it does not give any one quaternion's retention horizon",
+    "activation_census.pkm_slot_coverage_pm": "distinct product-key slots touched, bounded by traced tokens times top-k, so it depends on total_tokens_traced",
+    "activation_census.population": "the first records_sampled DEV-tune records, at most 256 tokens each; every traced token's final hidden vectors are compared with ButterflyV4Model::step and a mismatch aborts the run, so instrument_parity_diffs is 0 by construction",
+    "activation_census.q24_prob_sum": "taken on the fast serving path over at most 8 records",
+    "activation_census.rms_fields": "s3_out_rms, ffn_out_rms, pkm_out_rms, resid_x_rms, final_h_norm_rms and the head_proj deltas are means over traced tokens of each token's floored RMS, not pooled RMS; all but resid_x_rms are taken before the residual add",
+    "e1_nov": "targets with novel == 1 and absent == 1, the same subset the antigravity-7 trainer reports",
+    "gold_eos": "records whose gold end-of-answer token falls inside the scored span, and how many the model ranks first there",
+    "micro_bpb": "bits per byte times 1e6 over DEV-tune first-answer-span targets, capped at 256 tokens per record",
+    "shuf_delta_micro_bpb": "answer score after another record's prompt (index + n/2) minus the score after the true prompt; near 0 means the answer prediction barely uses the prompt",
+    "weight_census.emb_vs_readout_cosine": "mean_cos_pm averages all 4096 hierarchy slots; slots_0_63_mean_cos_pm averages the 64 slots of coarse cell 0"
+  },
   "e2_e3_autopsy": {
     "e2_64_prompts": {
       "fourgram_loops": 59,
@@ -260,13 +276,36 @@
   "mechanism_ablations": {
     "ablations": [
       {
-        "ablation": "zero_s3_carry",
+        "ablation": "zero_s3_block_output",
         "delta_e1_all_micro_bpb": 3268613,
         "delta_e1_nov_micro_bpb": 1901362,
         "delta_shuf_micro_bpb": -3972,
         "e1_all_micro_bpb": 5524860,
         "e1_nov_micro_bpb": 4114567,
         "gold_eos_top1": 0,
+        "no_cross_token_path": true,
+        "shuf_delta_micro_bpb": 0
+      },
+      {
+        "ablation": "zero_carry_each_token",
+        "delta_e1_all_micro_bpb": 1231241,
+        "delta_e1_nov_micro_bpb": 539165,
+        "delta_shuf_micro_bpb": -2754,
+        "e1_all_micro_bpb": 3487488,
+        "e1_nov_micro_bpb": 2752370,
+        "gold_eos_top1": 10,
+        "no_cross_token_path": false,
+        "shuf_delta_micro_bpb": 1218
+      },
+      {
+        "ablation": "zero_carry_and_shift_hist_each_token",
+        "delta_e1_all_micro_bpb": 1515185,
+        "delta_e1_nov_micro_bpb": 656101,
+        "delta_shuf_micro_bpb": -3972,
+        "e1_all_micro_bpb": 3771432,
+        "e1_nov_micro_bpb": 2869306,
+        "gold_eos_top1": 1,
+        "no_cross_token_path": true,
         "shuf_delta_micro_bpb": 0
       },
       {
@@ -277,6 +316,7 @@
         "e1_all_micro_bpb": 2652161,
         "e1_nov_micro_bpb": 2379931,
         "gold_eos_top1": 4,
+        "no_cross_token_path": false,
         "shuf_delta_micro_bpb": 929
       },
       {
@@ -287,6 +327,7 @@
         "e1_all_micro_bpb": 4063848,
         "e1_nov_micro_bpb": 3114856,
         "gold_eos_top1": 0,
+        "no_cross_token_path": false,
         "shuf_delta_micro_bpb": 1361
       },
       {
@@ -297,6 +338,7 @@
         "e1_all_micro_bpb": 2362992,
         "e1_nov_micro_bpb": 2175018,
         "gold_eos_top1": 39,
+        "no_cross_token_path": false,
         "shuf_delta_micro_bpb": 4060
       },
       {
@@ -307,6 +349,7 @@
         "e1_all_micro_bpb": 2464219,
         "e1_nov_micro_bpb": 2180311,
         "gold_eos_top1": 7,
+        "no_cross_token_path": false,
         "shuf_delta_micro_bpb": 3522
       },
       {
@@ -317,17 +360,8 @@
         "e1_all_micro_bpb": 2540218,
         "e1_nov_micro_bpb": 2372205,
         "gold_eos_top1": 22,
+        "no_cross_token_path": false,
         "shuf_delta_micro_bpb": 3004
-      },
-      {
-        "ablation": "zero_both_s3_and_shift_hist",
-        "delta_e1_all_micro_bpb": 3268613,
-        "delta_e1_nov_micro_bpb": 1901362,
-        "delta_shuf_micro_bpb": -3972,
-        "e1_all_micro_bpb": 5524860,
-        "e1_nov_micro_bpb": 4114567,
-        "gold_eos_top1": 0,
-        "shuf_delta_micro_bpb": 0
       }
     ],
     "baseline": {
@@ -342,7 +376,7 @@
     },
     "records": 256
   },
-  "schema": "uor-r4.gate1-v4-xray/1",
+  "schema": "uor-r4.gate1-v4-xray/2",
   "split": "dev-tune",
   "weight_census": {
     "coarse_centroids": {
@@ -360,7 +394,7 @@
       "mean_cos_pm": 0,
       "neg_cos_slots": 2013,
       "pos_cos_slots": 1978,
-      "top64_mean_cos_pm": 8,
+      "slots_0_63_mean_cos_pm": 8,
       "total_slots": 4096
     },
     "embeddings": {
