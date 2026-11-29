@@ -38,4 +38,11 @@ for arm in frozen single crossed; do
   ' "$conditional/features-go.json" >/dev/null
 done
 
-jq -n -L "$here" -f "$here/interaction.jq" +  --arg checkpoint_digest "$(digest parent)" +  --arg feature_digest "$(sha "$run/frozen/conditional/features.jsonl")" +  --arg projection_digest "$(digest projection)" +  --slurpfile truth "$(pin truth)" --slurpfile projection "$(pin projection)" +  --slurpfile joins "$(pin eval_joins)" --slurpfile requests "$(pin eval_requests)" +  --slurpfile labels "$(pin eval_labels)" --slurpfile perm "$perm" +  --slurpfile features "$run/frozen/conditional/features.jsonl"
+jq -n -L "$here" -f "$here/interaction.jq" \
+  --arg checkpoint_digest "$(digest parent)" \
+  --arg feature_digest "$(sha "$run/frozen/conditional/features.jsonl")" \
+  --arg projection_digest "$(digest projection)" \
+  --slurpfile truth "$(pin truth)" --slurpfile projection "$(pin projection)" \
+  --slurpfile joins "$(pin eval_joins)" --slurpfile requests "$(pin eval_requests)" \
+  --slurpfile labels "$(pin eval_labels)" --slurpfile perm "$perm" \
+  --slurpfile features "$run/frozen/conditional/features.jsonl"
