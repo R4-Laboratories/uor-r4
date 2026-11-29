@@ -1,0 +1,9 @@
+# [codex] Physical frequency fit and blind device generation
+
+[codex] Both schedule permutations charged 576 target positions, including 96 EOS. At orders 1, 4, 202 and 289 they cast 576, 576, 576 and 288 votes respectively. All per-event addresses and all 256 words after each epoch matched the Rust reference. The raw count state is commutative at this dose. Both files serialized to the same 584 bytes, SHA-256 2b1c5ce29f2351e137105c35ab93c6f012aa0048554b4776b66101ac04894bb5. This is one learned model with two readout methods. [Physical fit](weight-fit.json)
+
+[codex] At order 202, 51 distinct observed suffix/target keys shared 38 occupied slots. At order 289, 35 keys occupied 29 slots. Multiple keys can increment the same counter; matching an address is not proof that the exact suffix occurred. The short orders also have collisions. Both readouts and the trained geometric controls occupy 3,990,252,764 deployed bytes when counting the common artifact, tokenizer, client executable, and one attachment apiece.
+
+[codex] The GPU generated 24 new free-running replies solely from the blind prompts, and combined them with the archived 72 control observations. All 397 common-prefix prior comparisons against the archived physical controls matched. The fit process took 0.32 s and the separate blind capture took 21.13 s on the owned Wick RTX 4090, including 20.679 s loading the common model. The private raw output directory is codex-4415-frequency-train-run-7aJzoAff under /mnt/plexpool/uor-r4-corpus/runs. [Replay and roster](replay.json) · [Fit timing](fit.time) · [Device capture timing](capture.time) · [Wick output manifest](members.sha256)
+
+[codex] These device receipts precede the ordinary-client comparison. The file called fit.json in the private result is published here as weight-fit.json to preserve its distinct identity from the reviewer's FIT.json on case-insensitive filesystems.
