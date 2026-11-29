@@ -146,6 +146,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 | `f0`, bands off | `499, 577, 599, 560, 484, 426` |
 | `fa`, bands on | `840, 849, 849, 834, 827, 815` |
 | `fv`, bands on | `840, 851, 847, 835, 824, 813` |
+| `fb`, bands on, eight layers | `840, 850, 852, 844, 839, 828, 817, 805` |
 | PENDING-XRAY-FB-FD | |
 
 After `64` shared answer tokens, two prompts that differ still leave the carry different in the banded arms (`1` to `4` per mille per layer) and identical in `f0` (`0` in every layer). So the prompt now survives in the state. The reply count did not follow.
@@ -157,6 +158,7 @@ After `64` shared answer tokens, two prompts that differ still leave the carry d
 | `f0` | `0` | `42` | `8` | `11` | `15` | `0` |
 | `fa` | `0` | `59` | `3` | `12` | `16` | `0` |
 | `fv` | `0` | `0` | `32` | `29` | `8` | `0` |
+| `fb` | `0` | `40` | `6` | `12` | `14` | `0` |
 | PENDING-XRAY-FB-FD | | | | | | |
 
 The head picks a token in two steps: one of `64` coarse cells, then one of `64` fine slots inside it. With the sorted table the model finds the cell about one time in five and then misses the slot. With the balanced table it never finds the cell, and finds the slot more often once the cell is given. The table moves the miss from one step to the other; neither table gets the token.
@@ -165,14 +167,14 @@ The head picks a token in two steps: one of `64` coarse cells, then one of `64` 
 
 **Ablations.** Rise of `E1_all` in micro-BPB when one part is zeroed:
 
-| Part zeroed | `f0` | `fa` | `fv` |
-|---|---|---|---|
-| S3 rotor | `3,780,831` | `4,278,860` | `4,214,055` |
-| ReGLU | `2,542,571` | `3,470,830` | `3,758,277` |
-| Carry, each token | `1,441,621` | `1,431,202` | `1,472,290` |
-| Fine head | `342,909` | `324,635` | `228,257` |
-| Coarse head | `185,560` | `177,822` | `222,423` |
-| PKM memory | `130,853` | `199,600` | `105,839` |
+| Part zeroed | `f0` | `fa` | `fv` | `fb` | `fd` |
+|---|---|---|---|---|---|
+| S3 rotor | `3,780,831` | `4,278,860` | `4,214,055` | `4,358,777` | PENDING-XRAY-FB-FD |
+| ReGLU | `2,542,571` | `3,470,830` | `3,758,277` | `3,513,722` | |
+| Carry, each token | `1,441,621` | `1,431,202` | `1,472,290` | `1,513,060` | |
+| Fine head | `342,909` | `324,635` | `228,257` | `328,853` | |
+| Coarse head | `185,560` | `177,822` | `222,423` | `202,117` | |
+| PKM memory | `130,853` | `199,600` | `105,839` | `191,542` | |
 
 The product-key memory carries the least of any part: `0.11` to `0.20` BPB.
 
