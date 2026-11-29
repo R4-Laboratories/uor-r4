@@ -30,11 +30,26 @@ struct Boundary {
 }
 
 #[derive(Deserialize)]
+struct Fingerprint {
+    carry_i32le_sha256: String,
+    shift_hist_i32le_sha256: String,
+}
+
+impl Fingerprint {
+    fn matches(&self, state: &State) -> bool {
+        self.carry_i32le_sha256 == words(&state.carry)
+            && self.shift_hist_i32le_sha256 == words(&state.shift_hist)
+    }
+}
+
+#[derive(Deserialize)]
 struct Row {
     id: usize,
     direction: String,
     arm: String,
     boundary: Boundary,
+    initial: Fingerprint,
+    generated_states: Vec<Fingerprint>,
     generated: Vec<u16>,
 }
 
@@ -66,14 +81,28 @@ fn consume(model: &Prepared, state: &mut State, ids: &[u16]) -> Result<u16> {
     winner.ok_or_else(|| "cannot read a winner from an empty segment".into())
 }
 
-fn free(model: &Prepared, mut state: State, mut winner: u16) -> Result<Vec<u16>> {
+fn free(
+    model: &Prepared,
+    mut state: State,
+    mut winner: u16,
+    states: &[Fingerprint],
+) -> Result<Vec<u16>> {
     let mut reply = Vec::new();
     for _ in 0..32 {
+        if !states
+            .get(reply.len())
+            .is_some_and(|device| device.matches(&state))
+        {
+            return Err("self-fed decision state mismatch".into());
+        }
         reply.push(winner);
         if winner == 1 || reply.len() == 32 {
             break;
         }
         winner = model.step_greedy(winner, &mut state)?;
+    }
+    if reply.len() != states.len() {
+        return Err("extra self-fed state".into());
     }
     Ok(reply)
 }
@@ -140,8 +169,11 @@ fn verify_request(
             } else {
                 after
             };
+            if !row.initial.matches(&state) {
+                return Err("initial state mismatch".into());
+            }
             let opening = consume(prepared, &mut state, &prefix[start..end])?;
-            let generated = free(prepared, state.clone(), opening)?;
+            let generated = free(prepared, state.clone(), opening, &row.generated_states)?;
             let winner = if end == prefix.len() {
                 opening
             } else {
@@ -203,7 +235,7 @@ fn main() -> Result<()> {
     }
     println!(
         "{}",
-        serde_json::json!({"capture_sha256":expected,"checkpoint_sha256":tape.checkpoint_sha256,"requests_sha256":tape.projection_sha256,"pairs":pairs,"rows":count,"scores_compared":count*(64+4096),"all_boundary_states_scores_winners_and_self_fed_replies_match":true})
+        serde_json::json!({"capture_sha256":expected,"checkpoint_sha256":tape.checkpoint_sha256,"requests_sha256":tape.projection_sha256,"pairs":pairs,"rows":count,"scores_compared":count*(64+4096),"all_boundary_states_scores_winners_and_self_fed_replies_match":true,"initial_and_all_generated_state_hashes_agree":true})
     );
     Ok(())
 }
