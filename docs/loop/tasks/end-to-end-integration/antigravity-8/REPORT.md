@@ -35,12 +35,13 @@ Lab: antigravity. Item: [End-to-end integration](../../../../roadmap/items/end-t
 ## What changed
 
 - **`crates/uor-r4-native-vector/src/butterfly_rotor_v4.rs`.** [antigravity] reworked the `ButterflyV4Prepared` fast path for speed while keeping it bit-identical to `ButterflyV4Model::step`. [claude] made the fast `ReGLU` helper exact for every 32-bit input pair, corrected the bound comments on three helpers, and added two tests: `v4_reglu_fast_matches_reference_beyond_act_clamp` and `v4_rmsnorm_fast_i128_fallback_matches_reference`. Both fail when the fix's own lines are set aside.
-- **`v4-xray/` (the forensic tool).** [antigravity] wrote the weight census, activation census, mechanism ablations and the E2/E3 autopsy. [claude] changed four things:
+- **`v4-xray/` (the forensic tool).** [antigravity] wrote the weight census, activation census, mechanism ablations and the E2/E3 autopsy. [claude] changed five things:
   - the ablation table names the `S³` row for what it removes and adds `zero_carry_each_token` and `zero_carry_and_shift_hist_each_token`. A row marked as leaving no path from earlier tokens must show a swapped-prompt delta of exactly `0`, or the tool refuses to write a report;
   - the activation census checks every traced token of every traced record against the reference step (it checked record 0 only);
   - each report carries a `definitions` block that says what its fields measure (schema `uor-r4.gate1-v4-xray/2`);
-  - a `horizon` subcommand measures how long the carry remembers which prompt it read.
-- **Evidence.** Six JSON files under [evidence/](evidence/): two bench files, two X-ray files, two horizon files.
+  - a `horizon` subcommand measures how long the carry remembers which prompt it read;
+  - a test, `full_state_cut_leaves_no_path_from_earlier_tokens`, fails if the full cut leaves any path from earlier tokens, and fails if the model under test has no such path to begin with.
+- **Evidence.** Nine files under [evidence/](evidence/): two bench files, their two raw timing outputs and one file of host readings (instruction counts, load averages); two X-ray files; two horizon files.
 - **Records.** One paragraph in the roadmap item and one row in the M4 serving notebook.
 
 ## Measurements
@@ -51,14 +52,14 @@ Lab: antigravity. Item: [End-to-end integration](../../../../roadmap/items/end-t
 
 | Model | `antigravity-7` | Handed-over fast path (`816b721df`) | Exact `ReGLU` (`ac6514a38`) |
 |---|---:|---:|---:|
-| Arm 2, `D=1024 L=6` | `947` tok/s, `221.36` B instr | `1,923` tok/s, `128,364,251,627` instr | **`1,887` tok/s**, `129,370,782,635` instr |
+| Arm 2, `D=1024 L=6` | `947` tok/s, `221.4` B instr | `1,923` tok/s, `128,364,251,627` instr | **`1,887` tok/s**, `129,370,782,635` instr |
 | Arm 1, `D=512 L=10` | `1,163` tok/s, `188.65` B instr | `2,353` tok/s, `105,156,845,358` instr | **`2,322` tok/s**, `106,056,359,516` instr |
 
-Against `antigravity-7` the final path uses `41.6%` (Arm 2) and `43.8%` (Arm 1) fewer instructions. The host was not idle (load average `5.5` and `5.1` at the two starts), so the speeds are not best-case figures. [codex] measured the earlier path at `1,030` to `1,034` tokens/s on one AMD Ryzen 9 9950X core ([codex-4386](../codex-4386/REPORT.md)); this path has not been timed there.
+Against `antigravity-7` the final path uses `41.6%` (Arm 2) and `43.8%` (Arm 1) fewer instructions. Compare instruction counts rather than speeds across units: the Arm 2 `antigravity-7` speed was taken at host load averages of `9.6` to `16.8` (that report gives no load for Arm 1), and the final column's runs at about `5` (`5.5` and `5.1` at the two starts), so neither is a best-case figure. No load was recorded for the middle column. The Arm 1 `antigravity-7` instruction count is from antigravity's handoff note and is not in a committed record. [codex] measured the earlier path at `1,030` to `1,034` tokens/s on one AMD Ryzen 9 9950X core ([codex-4386](../codex-4386/REPORT.md)); this path has not been timed there.
 
 ### Where the prediction comes from
 
-[claude] `E1` on the same `256` `DEV-tune` records, in micro-BPB (millionths of a bit per byte). `E1_nov` is the subset of targets that are novel and absent from the prompt. "Swap" is the answer score after another record's prompt minus the score after the true prompt. "EOS" counts gold end-of-answer tokens ranked first, out of `82`. The deltas are against the first row.
+[claude] `E1` on the same `256` `DEV-tune` records, in micro-BPB (millionths of a bit per byte). `E1_nov` is the subset of targets that are novel and absent from the prompt. "Swap" is the answer score after another record's prompt minus the score after the true prompt. "EOS" counts gold end-of-answer tokens ranked first, out of `82`. The deltas are against the first row. In the row with only the carry zeroed, earlier tokens still reach the prediction through the shift-mix taps: each layer keeps its last `7` inputs and the layers stack, so the reach is up to `70` tokens in Arm 1 and `42` in Arm 2.
 
 | Arm 1, `D=512 L=10` | `E1_all` | Δ | `E1_nov` | Δ | Swap | EOS |
 |---|---:|---:|---:|---:|---:|---:|
@@ -77,7 +78,7 @@ Against `antigravity-7` the final path uses `41.6%` (Arm 2) and `43.8%` (Arm 1) 
 | intact | `2,256,247` | | `2,213,205` | | `+3,972` | `24` |
 | `S³` block output zeroed | `5,524,860` | `+3,268,613` | `4,114,567` | `+1,901,362` | `0` | `0` |
 | carry zeroed before each token | `3,487,488` | `+1,231,241` | `2,752,370` | `+539,165` | `+1,218` | `10` |
-| carry and shift history zeroed | `3,771,432` | `+1,515,185` | `2,869,306` | `+656,101` | `0` | `0` |
+| carry and shift history zeroed | `3,771,432` | `+1,515,185` | `2,869,306` | `+656,101` | `0` | `1` |
 | shift-mix taps 1 to 7 zeroed | `2,652,161` | `+395,914` | `2,379,931` | `+166,726` | `+929` | `4` |
 | `ReGLU` FFN zeroed | `4,063,848` | `+1,807,601` | `3,114,856` | `+901,651` | `+1,361` | `0` |
 | 8-head PKM zeroed | `2,362,992` | `+106,745` | `2,175,018` | `-38,187` | `+4,060` | `39` |
@@ -91,10 +92,10 @@ What the tables say, in BPB on `E1_all`:
 | intact model | `2.330` | `2.256` |
 | what the carry's memory is worth | `1.136` | `1.231` |
 | what every path from earlier tokens is worth (carry and shift history) | `1.423` | `1.515` |
-| what the current token's own `S³` write is worth | `1.786` | `1.753` |
+| what the current token's own `S³` write is worth once no earlier token reaches it (the `S³` output row minus the row above) | `1.786` | `1.753` |
 | what reading the right prompt is worth (the intact Swap column) | `0.005` | `0.004` |
 
-So the carry matters, but as short-range context. Reading the correct prompt instead of a wrong one changes the answer score by about `0.005` BPB. Removing the product-key memory costs `0.08` to `0.11` BPB overall, slightly improves the novel targets, and in Arm 2 raises first-ranked end-of-answer tokens from `24` to `39`.
+So the carry matters, but as short-range context; the horizon probe in the next section is the direct measurement of how short. Reading the correct prompt instead of a wrong one changes the answer score by `0.004` to `0.005` BPB. Removing the product-key memory costs `0.08` to `0.11` BPB overall, slightly improves the novel targets, and in Arm 2 raises first-ranked end-of-answer tokens from `24` to `39`.
 
 ### How long the carry remembers the prompt
 
@@ -112,9 +113,9 @@ So the carry matters, but as short-range context. Reading the correct prompt ins
 | 32 | `225` | `2` | `+0.001` (`0.078`) | `1` | `+0.005` (`0.050`) |
 | 64 | `215` | `1` | `-0.002` (`0.060`) | `0` | `-0.003` (`0.042`) |
 
-Right after two different prompts, the divergence in the most different layer is only `185` and `222` per mille, about a fifth of what unrelated states would show. It then falls by roughly a quarter per token, and after `12` shared answer tokens it is `7` and `5` per mille. The right prompt lowers the cost of answer tokens 0 and 1 by `0.34` to `1.12` bits; from token 12 on the advantage is within `0.02` bits of zero in both arms. The files hold all 13 steps and every layer.
+Right after two different prompts, the divergence in the most different layer is only `185` and `222` per mille, about a fifth of what unrelated states would show. It then falls by roughly a quarter per token, and after `12` shared answer tokens it is `7` and `5` per mille. The right prompt lowers the cost of answer tokens 0 and 1 by `0.34` to `1.12` bits; from token 12 on the mean advantage is within `0.02` bits of zero in both arms, at every step the files hold. The wrong prompt still moves single records by `0.04` to `0.15` bits on average there; it just no longer favors the right prompt. The files hold all 13 steps and every layer.
 
-Limits of this probe: every prompt ends in the same assistant marker, so the two sessions have already shared a few tokens at row 0, and the probe does not count them. Rows at larger steps cover only the longer answers. Per-mille values are floored.
+Limits of this probe: every prompt ends in the same assistant marker, so the two sessions have already shared a few tokens at row 0, and the probe does not count them. Rows at larger steps cover only the longer answers. Per-mille values are floored. No test pins which answer token each row describes; the second review read the loop and found row `k` scored after exactly `k` shared tokens. The ablation table's zero-delta check compares the summed swapped-prompt delta, not each record's.
 
 ### Other readings from the X-ray
 
@@ -124,22 +125,24 @@ Limits of this probe: every prompt ends in the same assistant marker, so the two
 
 ### Which build made which file
 
-[claude] The bench files come from commit `ac6514a38`. The horizon files come from `ba7f5f207`. The Arm 2 X-ray was written by the build at `2be42728f` and the Arm 1 X-ray by the build at `ba7f5f207`; the only difference between those two builds is the added `horizon` subcommand. Re-running the Arm 2 X-ray with the `ba7f5f207` build gave a byte-identical file.
+[claude] The bench files and their raw timing outputs come from commit `ac6514a38`. The middle column of the speed table comes from `816b721df`: its bench files are in git history at that commit, and its instruction counts were read from that run's terminal output, as [the host readings file](evidence/m1_bench_host_readings.json) says. The `antigravity-7` column is quoted from [that unit's report](../antigravity-7/REPORT.md). All four X-ray and horizon files were written in one pass by one build of the tool at `37a4341e8`; the one later code commit, `bfaf7bcc8`, changes only the tool's test module. That pass replaced files written by two earlier builds (the Arm 2 X-ray at `2be42728f`, the other three at `ba7f5f207`). Against those, each X-ray file differs in one line, the reworded definition of the carry-only cut, and both horizon files are byte-identical.
 
 ## Checks run at the head
 
-[claude] Code checks ran at `37a989c11`, the merge of `origin/main` `46c930e17`; the commits after it change documents only.
+[claude] Code checks ran at `bfaf7bcc8`, the last commit that changes code. It changes only the X-ray tool's test module; the commit before it, `37a4341e8`, is the last that changes the tool itself or the crate. Both sit on `37a989c11`, the merge of `origin/main` `46c930e17`; the commits after `bfaf7bcc8` change documents and evidence only.
 
 - `cargo test -p uor-r4-native-vector --release --locked`: `72/72` pass. With `--no-default-features`: `42/42` pass.
 - `cargo clippy -p uor-r4-native-vector --lib --locked -- -D warnings`: clean.
 - `cargo check -p uor-r4-native-vector --locked --target wasm32-unknown-unknown`: pass.
-- `cargo test --release --locked` on the X-ray tool: `17/17` pass. `cargo clippy --all-targets -- -D warnings` on it: clean.
+- `cargo test --release --locked` on the X-ray tool: `18/18` pass. `cargo clippy --all-targets -- -D warnings` on it: clean.
 - Negative gate for the serving fix: with the old narrow-then-clamp form restored and the `RMSNorm` guard disabled, both new tests fail; restored, they pass.
+- Negative gates for the state-cut test `full_state_cut_leaves_no_path_from_earlier_tokens`: with the carry clear removed from the cut it fails, and with the shift-history clear removed it fails, each at the equality assertion; restored, `18/18` pass. Its two controls check that the carry alone and the shift-mix history alone each still pass earlier tokens on in the model under test. The first version of the test, run on a fresh model whose shift-mix taps 1 to 7 are zero, failed the carry-only control, which is why the test gives those taps weight.
 - `python3 -B scripts/check_no_softmax.py`: no softmax added. `python3 -B scripts/check_no_matmul.py`: no dense matrix product call sites added. `uor-harness check --only harness.native_space_contract`: `1` rule, `0` failed.
 - Bench on both models: the 7 runs agree with each other, and `0` diffs against the RTX 5090 fixture.
 - X-ray self-checks: `0` parity diffs on every traced token; swapped-prompt delta exactly `0` on both no-cross-token rows in both arms.
 - `uor-harness loop pr-check --local`: pass.
-- Fresh-context review, round 1, in five slices (serving path twice, census, ablations, autopsy): two blockers (the `ReGLU` wrap and the mislabeled ablation) and a list of lesser findings. The blockers and the census findings are fixed; the autopsy findings are the limits in item 5 above. The exact-head review record is on the PR.
+- Fresh-context review, round 1, in five slices (serving path twice, census, ablations, autopsy): two blockers (the `ReGLU` wrap and the mislabeled ablation) and a list of lesser findings. The blockers and the census findings are fixed; the autopsy findings are the limits in item 5 above.
+- Fresh-context review, round 2, in four slices (the serving fix, the X-ray tool changes, the measurement prose, the claims and the fix diff): no blocker. It passed the serving fix as exact for every 32-bit input pair. Its findings: one transcription error in the Arm 2 ablation table (an end-of-answer count of `0` where the file says `1`); two prompt-boundary rules in the horizon probe, now one; a state-cut test with no control for the carry path; a clamp-bound comment with wrong arithmetic; and wording that claimed more than the files hold (the training budget, the host load of the older runs, the reach of the carry cut). All are fixed at this head; what review could not close is listed under "Limits of this probe" above. The exact-head review record is on the PR.
 
 ## Skills used
 
@@ -147,7 +150,7 @@ Limits of this probe: every prompt ends in the same assistant marker, so the two
 
 ## Still open
 
-1. **Next unit (`claude-448`): one change, same budget, against the saved Arm 2.** [claude] Give the `S³` carry fixed slow bands, so that some quaternions keep most of their state for tens to hundreds of tokens whatever the live gate says, and train at the same `117.5M`-token budget as the saved Arm 2, which is the control at no extra cost. The reply counts on the dev panels stay the gate. The horizon probe is the instrument that says whether the change did what it was built for: carry divergence at 16 and 64 shared tokens is `3` and `0` per mille today.
+1. **Next unit (`claude-448`): one change, same budget, against the saved Arm 2.** [claude] Give the `S³` carry fixed slow bands, so that some quaternions keep most of their state for tens to hundreds of tokens whatever the live gate says, and train at the same budget as the saved Arm 2, which is the control at no extra cost. The [`antigravity-7` report](../antigravity-7/REPORT.md) gives that budget as `200M` unique `TRAIN` tokens plus `50M` answer-only tokens; the handoff's figure of `117.5M` is not in a committed record. The reply counts on the dev panels stay the gate. The horizon probe is the instrument that says whether the change did what it was built for: carry divergence at 16 and 64 shared tokens is `3` and `0` per mille today.
 2. **Whether an exact read of prompt tokens is also needed.** [claude] A leaky sum may hold the gist of a prompt and still fail to copy a rare name exactly, which is what the fresh panel asks for. The slow-band arm's reply count on that panel decides this; it is not assumed either way.
 3. **Vocabulary permutation and memory budget.** [claude] The last quarter of coarse cells is weak, which fits a frequency-ordered permutation, but token frequency per cell was not measured. The product-key memory is close to inert on these records. Both are lower priority than retention and are untested.
 4. **No full-corpus run before a reply count moves.** [claude] The `737.5M`-token run costs a day or more of one GPU. It follows an arm that moves a reply count at the small budget.
@@ -156,4 +159,4 @@ Limits of this probe: every prompt ends in the same assistant marker, so the two
 
 ## Plain summary
 
-[claude] The saved models now serve at `1,887` and `2,322` tokens per second on one laptop core, about twice the speed of the last unit and bit-identical to the reference, after one sign-wrap defect in the fast path was found in review and fixed. Looking inside the models corrected the handoff's main reading. The carry is worth about 1.1 to 1.2 bits per byte, not 3.2, and it works as short-range context: right after two different prompts the carries differ by only about a fifth of what unrelated states would, and 12 tokens later by under 1%. That fits two facts: answers barely depend on the prompt, and no reply is correct on the fresh panel. Nothing was trained here, so no reply count moved. The next unit tests one change, slow retention bands in the carry, at the same small budget against the saved model, and is judged on replies.
+[claude] The saved models now serve at `1,887` and `2,322` tokens per second on one laptop core, with about 42% fewer instructions than the last unit's path and bit-identical to the reference, after one sign-wrap defect in the fast path was found in review and fixed. Looking inside the models corrected the handoff's main reading. The carry is worth about 1.1 to 1.2 bits per byte, not 3.2, and it works as short-range context: right after two different prompts the carries differ, in the layer where they differ most, by only about a fifth of what unrelated states would, and 12 tokens later by under 1% in every layer. That fits two facts: answers barely depend on the prompt, and no reply is correct on the fresh panel. Nothing was trained here, so no reply count moved. The next unit tests one change, slow retention bands in the carry, at the same small budget against the saved model, and is judged on replies.
