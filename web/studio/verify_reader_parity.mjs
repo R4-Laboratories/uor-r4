@@ -136,7 +136,7 @@ function refused(run) {
 const headerLen = Number(artifactBytes.readBigUInt64LE(8));
 const envelope = JSON.parse(artifactBytes.subarray(16, 16 + headerLen).toString('utf8'));
 const parentOffset = 16 + headerLen + Number(envelope.reader_bytes);
-check(sameIds([...artifactBytes.subarray(parentOffset)], [...parentBytes]) || artifactBytes.subarray(parentOffset).equals(parentBytes),
+check(artifactBytes.subarray(parentOffset).equals(parentBytes),
     'the carrier does not end with the parent file given by --parent');
 function withByteChanged(offset) {
     const copy = Buffer.from(artifactBytes);
