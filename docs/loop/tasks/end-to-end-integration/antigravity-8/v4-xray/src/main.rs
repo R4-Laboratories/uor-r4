@@ -33,7 +33,8 @@ use uor_r4_native_vector::butterfly_rotor_v3::{
     rmsnorm_forward_fast_q15, stereographic_gate_forward_q15, unit_quat_wide_q15,
 };
 use uor_r4_native_vector::butterfly_rotor_v4::{
-    reglu_forward_q15, ButterflyV4Model, ButterflyV4Prepared, SHIFT_MIX_TAPS_V4,
+    reglu_forward_q15, ButterflyV4FastSession, ButterflyV4Model, ButterflyV4Prepared,
+    SHIFT_MIX_TAPS_V4,
 };
 use uor_r4_tokenizer::dialogue::{DialogueProtocol, Message};
 use uor_r4_tokenizer::ByteBpeTokenizer;
@@ -208,7 +209,7 @@ fn micro_bpb_from_q12(bits_q12_sum: u128, bytes: u128) -> u64 {
 fn weight_census(m: &ButterflyV4Model) -> Value {
     let d = m.cfg.dim;
     let mut cos_sum = 0i64;
-    let mut cos_top64_sum = 0i64;
+    let mut cos_slots_0_63_sum = 0i64;
     let mut neg_cos_slots = 0usize;
     let mut pos_cos_slots = 0usize;
     for slot in 0..HIER_VOCAB {
@@ -217,7 +218,7 @@ fn weight_census(m: &ButterflyV4Model) -> Value {
         let c = int_cos_pm_i16(e, r);
         cos_sum += c;
         if slot < 64 {
-            cos_top64_sum += c;
+            cos_slots_0_63_sum += c;
         }
         if c < 0 {
             neg_cos_slots += 1;
@@ -300,7 +301,7 @@ fn weight_census(m: &ButterflyV4Model) -> Value {
         },
         "emb_vs_readout_cosine": {
             "mean_cos_pm": cos_sum / (HIER_VOCAB as i64),
-            "top64_mean_cos_pm": cos_top64_sum / 64,
+            "slots_0_63_mean_cos_pm": cos_slots_0_63_sum / 64,
             "neg_cos_slots": neg_cos_slots,
             "pos_cos_slots": pos_cos_slots,
             "total_slots": HIER_VOCAB,
@@ -360,10 +361,10 @@ fn activation_census(m: &ButterflyV4Model, recs: &[DevRecord], n_recs: usize) ->
     let mut total_steps = 0u64;
     let mut parity_checked_tokens = 0u64;
 
-    for (ri, rec) in recs.iter().take(n_recs).enumerate() {
+    for rec in recs.iter().take(n_recs) {
         let mut carry = vec![vec![0i32; d]; n_layers];
         let mut shift_hist = vec![vec![0i32; (SHIFT_MIX_TAPS_V4 - 1) * d]; n_layers];
-        let mut ref_sess = if ri == 0 { Some(m.new_session()) } else { None };
+        let mut ref_sess = m.new_session();
         let limit = rec.tokens.len().min(256);
         for &tok in &rec.tokens[..limit] {
             let slot = usize::from(m.vocab_perm[usize::from(tok)]);
@@ -471,8 +472,8 @@ fn activation_census(m: &ButterflyV4Model, recs: &[DevRecord], n_recs: usize) ->
             h_fine_delta_rms_sum += u128::from(vec_rms_i32(&hf_d));
             total_steps += 1;
 
-            if let Some(ref mut rs) = ref_sess {
-                let o_ref = m.step(tok, rs).map_err(|e| e.to_string())?;
+            {
+                let o_ref = m.step(tok, &mut ref_sess).map_err(|e| e.to_string())?;
                 if o_ref.hidden_coarse_q15 != h_coarse || o_ref.hidden_fine_q15 != h_fine {
                     return Err("FAIL-CLOSED: instrumented xray forward diverged from ButterflyV4Model::step".to_owned());
                 }
@@ -548,7 +549,7 @@ fn activation_census(m: &ButterflyV4Model, recs: &[DevRecord], n_recs: usize) ->
     }
 
     Ok(json!({
-        "records_sampled": n_recs,
+        "records_sampled": recs.len().min(n_recs),
         "total_tokens_traced": total_steps,
         "instrument_parity_checked_tokens": parity_checked_tokens,
         "instrument_parity_diffs": 0,
@@ -577,11 +578,38 @@ struct RecScore {
     swap_bytes: u128,
 }
 
+/// Session state zeroed before every token step. It separates what the model remembers from what
+/// the current token alone writes through the S3 block.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StateCut {
+    None,
+    /// Zero every layer's S3 carry: the 7 shift-mix taps per layer are the only path left from
+    /// earlier tokens.
+    Carry,
+    /// Zero the carry and the shift-mix history: no path from any earlier token is left.
+    CarryAndShiftHist,
+}
+
+fn apply_state_cut(s: &mut ButterflyV4FastSession, cut: StateCut) {
+    if cut == StateCut::None {
+        return;
+    }
+    for c in &mut s.carry {
+        c.fill(0);
+    }
+    if cut == StateCut::CarryAndShiftHist {
+        for h in &mut s.shift_hist {
+            h.fill(0);
+        }
+    }
+}
+
 fn score_one_record_e1(
     prep: &ButterflyV4Prepared,
     rec: &DevRecord,
     swap_prompt: &[u16],
     id_bytes: &[u8],
+    cut: StateCut,
 ) -> Res<RecScore> {
     let mut s = prep.new_session();
     let mut out = RecScore {
@@ -603,6 +631,7 @@ fn score_one_record_e1(
     };
     let ans_e = raw_ans_e.min(ans_s + 256).min(rec.tokens.len());
     for t in 0..ans_e.saturating_sub(1) {
+        apply_state_cut(&mut s, cut);
         let pred = prep.step_greedy(rec.tokens[t], &mut s).map_err(|e| e.to_string())?;
         let pos = t + 1;
         if pos >= ans_s && pos < ans_e {
@@ -641,6 +670,7 @@ fn score_one_record_e1(
     if !swap_prompt.is_empty() {
         s.reset();
         for &tok in swap_prompt {
+            apply_state_cut(&mut s, cut);
             let _ = prep.step_greedy(tok, &mut s).map_err(|e| e.to_string())?;
         }
         for pos in ans_s..ans_e {
@@ -655,6 +685,7 @@ fn score_one_record_e1(
                 break;
             }
             if pos + 1 < ans_e {
+                apply_state_cut(&mut s, cut);
                 let _ = prep.step_greedy(tgt, &mut s).map_err(|e| e.to_string())?;
             }
         }
@@ -667,6 +698,7 @@ fn eval_devtune_parallel(
     recs: &[DevRecord],
     id_bytes: &[u8],
     threads: usize,
+    cut: StateCut,
 ) -> Res<Value> {
     let prep = ButterflyV4Prepared::from_model(m).map_err(|e| e.to_string())?;
     let n = recs.len();
@@ -700,6 +732,7 @@ fn eval_devtune_parallel(
                         rec,
                         &prompts_ref[swap_idx],
                         id_bytes,
+                        cut,
                     )?);
                 }
                 Ok(local)
@@ -766,20 +799,44 @@ fn mechanism_ablations(
     id_bytes: &[u8],
     threads: usize,
 ) -> Res<Value> {
-    let base_res = eval_devtune_parallel(base, recs, id_bytes, threads)?;
+    let base_res = eval_devtune_parallel(base, recs, id_bytes, threads, StateCut::None)?;
     let base_all = base_res["e1_all_micro_bpb"].as_u64().unwrap_or(0) as i64;
     let base_nov = base_res["e1_nov_micro_bpb"].as_u64().unwrap_or(0) as i64;
     let base_shuf = base_res["shuf_delta_micro_bpb"].as_i64().unwrap_or(0);
 
-    type AblationSpec = (&'static str, Box<dyn Fn(&mut ButterflyV4Model)>);
+    // (name, weight edit, per-token state cut, "no path from earlier tokens is left").
+    type AblationSpec = (&'static str, Box<dyn Fn(&mut ButterflyV4Model)>, StateCut, bool);
     let variants: Vec<AblationSpec> = vec![
         (
-            "zero_s3_carry",
+            // `value_out` diag = 0 makes `val_y`, the bound write, the carry (it starts at 0) and
+            // so the whole S3 block output exactly 0. The shift-mix history only reaches the
+            // residual through this block, so this removes EVERY path from earlier tokens, and
+            // the current token's own S3 write with it. It is not a carry-only ablation.
+            "zero_s3_block_output",
             Box::new(|m: &mut ButterflyV4Model| {
                 for l in &mut m.layers {
                     l.value_out.diag_q12.fill(0);
                 }
             }),
+            StateCut::None,
+            true,
+        ),
+        (
+            // Weights untouched; every layer's carry is zeroed before each token. The S3 block
+            // still writes the current token; earlier tokens reach it only through the 7
+            // shift-mix taps per layer.
+            "zero_carry_each_token",
+            Box::new(|_m: &mut ButterflyV4Model| {}),
+            StateCut::Carry,
+            false,
+        ),
+        (
+            // Weights untouched; carry and shift-mix history zeroed before each token: the model
+            // sees the current token only, with its S3 write, FFN and PKM intact.
+            "zero_carry_and_shift_hist_each_token",
+            Box::new(|_m: &mut ButterflyV4Model| {}),
+            StateCut::CarryAndShiftHist,
+            true,
         ),
         (
             "zero_shift_mix_hist_taps1_7",
@@ -789,6 +846,8 @@ fn mechanism_ablations(
                     l.shift_mix_q15[d..].fill(0);
                 }
             }),
+            StateCut::None,
+            false,
         ),
         (
             "zero_reglu_ffn",
@@ -799,6 +858,8 @@ fn mechanism_ablations(
                     }
                 }
             }),
+            StateCut::None,
+            false,
         ),
         (
             "zero_pkm_8head",
@@ -807,34 +868,30 @@ fn mechanism_ablations(
                     l.pkm.values.fill(0);
                 }
             }),
+            StateCut::None,
+            false,
         ),
         (
             "zero_head_proj_coarse",
             Box::new(|m: &mut ButterflyV4Model| {
                 m.head_proj_coarse.diag_q12.fill(0);
             }),
+            StateCut::None,
+            false,
         ),
         (
             "zero_head_proj_fine",
             Box::new(|m: &mut ButterflyV4Model| {
                 m.head_proj_fine.diag_q12.fill(0);
             }),
-        ),
-        (
-            "zero_both_s3_and_shift_hist",
-            Box::new(|m: &mut ButterflyV4Model| {
-                let d = m.cfg.dim;
-                for l in &mut m.layers {
-                    l.value_out.diag_q12.fill(0);
-                    l.shift_mix_q15[d..].fill(0);
-                }
-            }),
+            StateCut::None,
+            false,
         ),
     ];
+    let n_variants = variants.len();
 
     eprintln!(
-        "  [ablation 0/{}] baseline: E1_all={} E1_nov={} shuf={} eos={}/{}",
-        variants.len(),
+        "  [ablation 0/{n_variants}] baseline: E1_all={} E1_nov={} shuf={} eos={}/{}",
         base_all,
         base_nov,
         base_shuf,
@@ -842,23 +899,31 @@ fn mechanism_ablations(
         base_res["gold_eos_targets"],
     );
     let mut abl_rows = Vec::new();
-    for (vi, (name, mutator)) in variants.into_iter().enumerate() {
+    for (vi, (name, mutator, cut, no_cross_token_path)) in variants.into_iter().enumerate() {
         let mut cloned = base.clone();
         mutator(&mut cloned);
-        let r = eval_devtune_parallel(&cloned, recs, id_bytes, threads)?;
+        let r = eval_devtune_parallel(&cloned, recs, id_bytes, threads, cut)?;
         let e_all = r["e1_all_micro_bpb"].as_u64().unwrap_or(0) as i64;
         let e_nov = r["e1_nov_micro_bpb"].as_u64().unwrap_or(0) as i64;
         let shuf = r["shuf_delta_micro_bpb"].as_i64().unwrap_or(0);
         eprintln!(
-            "  [ablation {}/7] {name}: E1_all={e_all} ({:+}) E1_nov={e_nov} ({:+}) shuf={shuf} ({:+}) eos={}",
+            "  [ablation {}/{n_variants}] {name}: E1_all={e_all} ({:+}) E1_nov={e_nov} ({:+}) shuf={shuf} ({:+}) eos={}",
             vi + 1,
             e_all - base_all,
             e_nov - base_nov,
             shuf - base_shuf,
             r["gold_eos_top1"],
         );
+        // With no path from earlier tokens the prompt cannot change an answer score, so the
+        // swapped-prompt delta must be exactly 0. Anything else means the cut leaked.
+        if no_cross_token_path && shuf != 0 {
+            return Err(format!(
+                "FAIL-CLOSED: {name} leaves no path from earlier tokens but shuf_delta={shuf}"
+            ));
+        }
         abl_rows.push(json!({
             "ablation": name,
+            "no_cross_token_path": no_cross_token_path,
             "e1_all_micro_bpb": e_all,
             "delta_e1_all_micro_bpb": e_all - base_all,
             "e1_nov_micro_bpb": e_nov,
@@ -1245,6 +1310,26 @@ fn opt_flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
         .map(|w| w[1].as_str())
 }
 
+/// What the report's fields measure, written into the report so the evidence file explains itself.
+fn field_definitions() -> Value {
+    json!({
+        "micro_bpb": "bits per byte times 1e6 over DEV-tune first-answer-span targets, capped at 256 tokens per record",
+        "e1_nov": "targets with novel == 1 and absent == 1, the same subset the antigravity-7 trainer reports",
+        "shuf_delta_micro_bpb": "answer score after another record's prompt (index + n/2) minus the score after the true prompt; near 0 means the answer prediction barely uses the prompt",
+        "gold_eos": "records whose gold end-of-answer token falls inside the scored span, and how many the model ranks first there",
+        "ablation.no_cross_token_path": "true when the edit leaves no path from earlier tokens; the tool refuses to write a report unless shuf_delta is exactly 0 on such a row",
+        "ablation.zero_s3_block_output": "value_out diag zeroed: the whole S3 block output is 0, which removes every path from earlier tokens and the current token's own S3 write; not a carry-only ablation",
+        "ablation.zero_carry_each_token": "weights untouched, carry zeroed before each token: no memory beyond the 7 shift-mix taps per layer",
+        "ablation.zero_carry_and_shift_hist_each_token": "weights untouched, carry and shift-mix history zeroed before each token: current token only",
+        "activation_census.population": "the first records_sampled DEV-tune records, at most 256 tokens each; every traced token's final hidden vectors are compared with ButterflyV4Model::step and a mismatch aborts the run, so instrument_parity_diffs is 0 by construction",
+        "activation_census.rms_fields": "s3_out_rms, ffn_out_rms, pkm_out_rms, resid_x_rms, final_h_norm_rms and the head_proj deltas are means over traced tokens of each token's floored RMS, not pooled RMS; all but resid_x_rms are taken before the residual add",
+        "activation_census.live_gate_keep_pm": "1000 minus the mean S3 write gate over all quaternions and traced tokens; a mean, so it does not give any one quaternion's retention horizon",
+        "activation_census.pkm_slot_coverage_pm": "distinct product-key slots touched, bounded by traced tokens times top-k, so it depends on total_tokens_traced",
+        "activation_census.q24_prob_sum": "taken on the fast serving path over at most 8 records",
+        "weight_census.emb_vs_readout_cosine": "mean_cos_pm averages all 4096 hierarchy slots; slots_0_63_mean_cos_pm averages the 64 slots of coarse cell 0",
+    })
+}
+
 fn run_xray(args: &[String]) -> Res<()> {
     let ckpt_path = PathBuf::from(opt_flag(args, "--ckpt").ok_or("missing --ckpt")?);
     let eval_dir = PathBuf::from(opt_flag(args, "--eval-dir").ok_or("missing --eval-dir")?);
@@ -1267,7 +1352,7 @@ fn run_xray(args: &[String]) -> Res<()> {
 
     eprintln!("[v4-xray] {} ({} B, sha256={}): weight census...", ckpt_path.display(), raw.len(), &sha[..12]);
     let wc = weight_census(&model);
-    eprintln!("[v4-xray] activation & calibration census (16 recs, self-verified 0-diff)...");
+    eprintln!("[v4-xray] activation & calibration census (16 recs, every traced token checked against step)...");
     let ac = activation_census(&model, &recs, 16)?;
     eprintln!("[v4-xray] exact 256-record mechanism ablations ({threads} threads)...");
     let abl = mechanism_ablations(&model, &recs, &id_bytes, threads)?;
@@ -1275,7 +1360,8 @@ fn run_xray(args: &[String]) -> Res<()> {
     let aut = e2_e3_autopsy(&model, &recs, &m2_dir, &tok_path)?;
 
     let report = json!({
-        "schema": "uor-r4.gate1-v4-xray/1",
+        "schema": "uor-r4.gate1-v4-xray/2",
+        "definitions": field_definitions(),
         "artifact_bytes": raw.len(),
         "artifact_sha256": sha,
         "split": split,
