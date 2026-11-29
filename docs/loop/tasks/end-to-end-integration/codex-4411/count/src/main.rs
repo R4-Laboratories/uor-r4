@@ -79,11 +79,15 @@ fn main() -> Result<()> {
             Path::new(deployed),
         ),
         ["finite", out] => pack::finite(Path::new(out)),
+        ["finite-update", out] => pack::finite_update(Path::new(out)),
         ["verify-finite-pack", merged, table] => {
             pack::verify_finite_pack(Path::new(merged), Path::new(table))
         }
         ["verify-finite-double", single, combined] => {
             pack::verify_finite_double(Path::new(single), Path::new(combined))
+        }
+        ["verify-finite-update", base, delta, combined] => {
+            pack::verify_finite_update(Path::new(base), Path::new(delta), Path::new(combined))
         }
         ["capture-device", replay, replay_pin, projection, arm, table, table_pin, out] => {
             device::capture(Path::new(replay), replay_pin, Path::new(projection), arm, Path::new(table), table_pin, Path::new(out))

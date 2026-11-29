@@ -53,12 +53,21 @@ if [[ $phase == train ]]; then
     verify_seal "$finite"
     jq -e --arg shard "$(sha "$(p shard)")" --arg merge "$(sha "$(p merge)")" \
       --arg replay "$replay_sha" --arg numeric "$numeric_sha" --arg tool "$(sha "$(p tool)")" '
-      .schema=="uor-r4.4411-count-finite/1" and .qualified and
+      .schema=="uor-r4.4411-count-finite/2" and .qualified and .distinct_delta_promotes_loser and
       .shard_sha256==$shard and .merge_sha256==$merge and .cuda_replay_sha256==$replay and
       .numeric_sha256==$numeric and .tool_sha256==$tool' "$(p previous_finite_receipt)" >/dev/null
 fi
 mkdir "$out"
 cp "$spec" "$out/source-spec.json"
+if [[ $phase == finite ]]; then
+    "$(p tool)" finite-update "$out/promotion"
+    declare -A promotion_paths=()
+    for file in "${promotion_files[@]}"; do
+        key=$(promotion_key "$file")
+        keys+=("$key")
+        promotion_paths[$key]="$out/promotion/$file"
+    done
+fi
 if [[ $phase == train ]]; then
     "$(p tool)" prepare "$(dirname "$(p crossed_blind)")" "$packet" "$out/tapes"
     for arm in crossed aligned exchanged; do
@@ -75,6 +84,7 @@ for key in "${keys[@]}" dispatch lib sheet source_spec; do
     lib) file="$script/release-lib.sh";;
     sheet) file="$script/SHEET.md";;
     source_spec) file="$out/source-spec.json";;
+    promotion_*) file=${promotion_paths[$key]};;
     base)
         file=$(p "$key")
         jq -n --arg k "$key" --arg p "$(realpath "$file")" --arg s "$base_sha" \

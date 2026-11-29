@@ -13,10 +13,14 @@ finite_tools=(shard merge replay numeric tool dispatch_members host_build host_m
 train_inputs=(base tokenizer client adapter adapter_controls packet_members packet_seal
   projection truth aligned exchanged crossed_blind crossed_labels crossed_joins crossed_order
   previous_finite_receipt previous_finite_members previous_finite_seal)
+promotion_files=(base.rows delta.rows wrong-delta.rows base.cells delta.cells wrong-delta.cells
+  combined.cells base.bin combined.bin base.promote.tsv combined.promote.tsv base.tie.tsv
+  combined.tie.tsv base.new.tsv combined.new.tsv)
 sha(){ sha256sum -- "$1" | cut -d' ' -f1; }
 fail(){ printf '%s\n' "$*" >&2; exit 1; }
 path(){ jq -er --arg key "$1" '.pins[$key].path' "$go"; }
 pin(){ jq -er --arg key "$1" '.pins[$key].sha256' "$go"; }
+promotion_key(){ printf 'promotion_%s\n' "${1//[^[:alnum:]]/_}"; }
 short_host(){ [[ $(hostname -s) == wick ]] || fail 'Wick is required'; }
 owned_new(){
     local name

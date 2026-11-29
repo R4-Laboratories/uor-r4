@@ -95,13 +95,45 @@ if [[ $phase == finite ]]; then
     grep -Fx $'stop\tcap' "$out/cap.cuda.tsv" >/dev/null
     grep -Fx $'stop\tmiss' "$out/miss.cuda.tsv" >/dev/null
     awk -F '\t' '$1=="0" && $2==64 {ok=1} END {exit !ok}' "$out/deep.cuda.tsv"
+    mkdir "$out/promotion"
+    promotion="$out/promotion"
+    promotion_pin(){ path "$(promotion_key "$1")"; }
+    for variant in base delta wrong-delta; do
+        shard_run "$(promotion_pin "$variant.rows")" "$promotion/$variant.cells"
+        cmp "$(promotion_pin "$variant.cells")" "$promotion/$variant.cells"
+    done
+    printf '%s\n' "$promotion/base.cells" > "$promotion/base.list"
+    printf '%s\n' "$promotion/base.cells" "$promotion/delta.cells" > "$promotion/combined.list"
+    merge_run 4096 "$promotion/base.bin" "$promotion/base.list" "$promotion/base.global"
+    merge_run 4096 "$promotion/combined.bin" "$promotion/combined.list" "$promotion/combined.global"
+    cmp "$(promotion_pin base.cells)" "$promotion/base.global"
+    cmp "$(promotion_pin combined.cells)" "$promotion/combined.global"
+    cmp "$(promotion_pin base.bin)" "$promotion/base.bin"
+    cmp "$(promotion_pin combined.bin)" "$promotion/combined.bin"
+    "$tool" verify-finite-update "$promotion/base.cells" "$promotion/delta.cells" "$promotion/combined.global"
+    if "$tool" verify-finite-update "$promotion/base.cells" "$promotion/wrong-delta.cells" "$promotion/combined.global" \
+        > "$promotion/wrong-update.stdout" 2> "$promotion/wrong-update.stderr"; then
+        fail 'same-mass wrong successor was accepted'
+    fi
+    grep -F 'global CUDA stream differs from the exact sorted input sum' "$promotion/wrong-update.stderr" >/dev/null
+    for variant in base combined; do
+        for spec in 'promote|0,70' 'tie|0,71' 'new|0,72'; do
+            IFS='|' read -r witness csv <<< "$spec"
+            name="$variant.$witness"
+            "$replay" read "$promotion/$variant.bin" 32 1 "$csv" > "$promotion/$name.cuda.tsv"
+            "$(path numeric)" read "$promotion/$variant.bin" 32 1 "$csv" > "$promotion/$name.rust.tsv"
+            cmp "$(promotion_pin "$name.tsv")" "$promotion/$name.cuda.tsv"
+            cmp "$promotion/$name.cuda.tsv" "$promotion/$name.rust.tsv"
+        done
+    done
     jq -n --arg go "$go_sha" --arg fit "$fit_sha" --arg uuid "$gpu" \
         --arg shard "$(pin shard)" --arg merge "$(pin merge)" --arg replay "$(pin replay)" \
         --arg numeric "$(pin numeric)" --arg tool "$(pin tool)" '
-      {schema:"uor-r4.4411-count-finite/1",qualified:true,go_sha256:$go,fit_sha256:$fit,device_uuid:$uuid,
+      {schema:"uor-r4.4411-count-finite/2",qualified:true,go_sha256:$go,fit_sha256:$fit,device_uuid:$uuid,
        shard_sha256:$shard,merge_sha256:$merge,cuda_replay_sha256:$replay,numeric_sha256:$numeric,
        tool_sha256:$tool,exact_table_bytes:21734384,distinct_shards_sum:true,same_input_refused:true,
-       stock_cpu_cuda_traces_equal:4}' > "$out/qualification.json"
+       distinct_delta_promotes_loser:true,same_mass_wrong_successor_refused:true,new_context_and_lower_id_tie_verified:true,
+       stock_cpu_cuda_traces_equal:10}' > "$out/qualification.json"
 else
     for arm in crossed aligned exchanged; do
         shard_run "$(path "tape_${arm}_rows")" "$out/$arm.one-sweep.cells"

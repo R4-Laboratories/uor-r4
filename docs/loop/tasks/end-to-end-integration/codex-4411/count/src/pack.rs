@@ -681,6 +681,111 @@ pub fn verify_finite_double(single: &Path, combined: &Path) -> Result<()> {
     Ok(())
 }
 
+fn write_cells(path: &Path, counts: &BTreeMap<Key, u64>) -> Result<()> {
+    let mut out = new_writer(path)?;
+    for (&key, &count) in counts {
+        Cell { key, count }.write(&mut out, true)?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
+fn promotion_shard(
+    out: &Path,
+    name: &str,
+    history: &[(u16, u16, usize)],
+) -> Result<BTreeMap<Key, u64>> {
+    let mut output = new_writer(&out.join(format!("{name}.rows")))?;
+    let mut labels = Vec::new();
+    for &(context, answer, times) in history {
+        let ids = [0_u16, context, answer, 1];
+        for _ in 0..times {
+            for (position, &id) in ids.iter().enumerate() {
+                output.write_all(&id.to_le_bytes())?;
+                output.write_all(&[u8::from(position == 0), u8::from(position >= 2)])?;
+                if position >= 2 {
+                    serde_json::to_writer(
+                        &mut labels,
+                        &serde_json::json!({
+                            "prefix":&ids[..position],"target":id
+                        }),
+                    )?;
+                    labels.push(b'\n');
+                }
+            }
+        }
+    }
+    output.flush()?;
+    let counts = expected_delta(&labels)?;
+    write_cells(&out.join(format!("{name}.cells")), &counts)?;
+    Ok(counts)
+}
+
+fn fixture_table(global: &Path, table: &Path) -> Result<()> {
+    let mut winners_per_tier = [0_usize; 9];
+    winners(global, |cell| {
+        winners_per_tier[cell.key.tier] += 1;
+        Ok(())
+    })?;
+    produce(global, table, winners_per_tier)?;
+    audit(global, table, winners_per_tier)
+}
+
+pub fn finite_update(out: &Path) -> Result<()> {
+    fs::create_dir(out)?;
+    let base = promotion_shard(
+        out,
+        "base",
+        &[(70, 31, 3), (70, 32, 2), (71, 40, 1), (71, 41, 1)],
+    )?;
+    let delta = promotion_shard(out, "delta", &[(70, 32, 2), (72, 42, 2)])?;
+    let wrong = promotion_shard(out, "wrong-delta", &[(70, 33, 2), (72, 42, 2)])?;
+    let mass = |counts: &BTreeMap<Key, u64>| {
+        let mut by_order = [0_u64; 9];
+        for (key, votes) in counts {
+            by_order[key.tier] += votes;
+        }
+        by_order
+    };
+    require(
+        delta != wrong && mass(&delta) == mass(&wrong),
+        "negative delta must have the same mass but change candidates",
+    )?;
+    let mut combined = base;
+    for (key, count) in delta {
+        add_to(combined.entry(key).or_insert(0), count)?;
+    }
+    let merged = out.join("combined.cells");
+    write_cells(&merged, &combined)?;
+    let base = out.join("base.cells");
+    verify_finite_update(&base, &out.join("delta.cells"), &merged)?;
+    require(
+        verify_finite_update(&base, &out.join("wrong-delta.cells"), &merged).is_err(),
+        "same-mass wrong candidate accepted",
+    )?;
+    fixture_table(&base, &out.join("base.bin"))?;
+    fixture_table(&merged, &out.join("combined.bin"))?;
+    // Independent known witnesses. A served reply includes the natural EOS row.
+    for (name, trace) in [
+        ("base.promote", "0\t2\t31\t3\n1\t2\t1\t3\nstop\teos\n"),
+        ("combined.promote", "0\t2\t32\t4\n1\t2\t1\t4\nstop\teos\n"),
+        ("base.tie", "0\t2\t40\t1\n1\t2\t1\t1\nstop\teos\n"),
+        ("combined.tie", "0\t2\t40\t1\n1\t2\t1\t1\nstop\teos\n"),
+        ("base.new", "0\t0\t1\t7\nstop\teos\n"),
+        ("combined.new", "0\t2\t42\t2\n1\t2\t1\t2\nstop\teos\n"),
+    ] {
+        let mut output = new_writer(&out.join(format!("{name}.tsv")))?;
+        output.write_all(trace.as_bytes())?;
+        output.flush()?;
+    }
+    Ok(())
+}
+
+pub fn verify_finite_update(base: &Path, delta: &Path, combined: &Path) -> Result<()> {
+    check_sum(&[base, delta], combined)?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
