@@ -16,7 +16,8 @@ jq -e --arg s "$stage" '.stage==$s and .projection=="legal" and .lab=="codex" an
 jq -e --arg h "$scope_sha" '.verdict=="FIT" and .scope_sha256==$h and (.reviewer|type=="string" and length>0) and .reviewer!="codex-root"' "$fit" >/dev/null
 exec 9>/tmp/uor-r4-wick-gpu0.lock
 flock -n 9
-test -z "$(nvidia-smi -i 0 --query-compute-apps=pid --format=csv,noheader,nounits)"
+apps=$(nvidia-smi -i 0 --query-compute-apps=pid --format=csv,noheader,nounits)
+test -z "$apps"
 out=$(mktemp -d "$r/codex-4420-legal-results.XXXXXXXX")
 echo "$out"
 cp "$scope" "$out/scope.json"
