@@ -1,0 +1,9 @@
+# Independent pre-run review after instrument correction
+
+[codex] FIT for the synthetic physical fixture. Conditional FIT for the registered paired TRAIN fit follows a successful physical witness and a separate top-session release. A non-author gpt-6.2-sol session (finitefit4390) reviewed the sources staged at 1675e8556. The sheet SHA-256 is . This review replaces the initial instrument refusal for these corrected sources.
+
+[codex] The registered integer optimizer runs at Q8 learning rate 128 and epsilon 1. The fixture checks all coarse and fine signed head gradient words against an independent head oracle, and the entire stock loss gradient against portable V4. Both earlier input tokens on each side must receive gradient, a BOS must cut a dirty prelude, changes to a scalar target must alter the gradient and preserve forward carry and shift, and both margins on both sides must improve. The investigator must inspect these numerical results before issuing the training release. The trained and frozen D512 artifacts require separate ordinary and physical replay before interpreting quality.
+
+[codex] The updated admission verifies literal SM89 and the sealed finite member list, GO, FIT identity, executable and GPU UUID before training. Reviewed source SHA-256 values are  for device.rs and  for train.rs. The target binaries are trainer , embedded cubin , evaluator .
+
+[codex] The small fixture bounds direction, upstream signal and replay. Complete portable optimizer-word parity on the new objective and every internal D512 route are beyond its evidence. The trained arms use the same initial bytes, histories, original-ID target multiset, integer operator path and schedule. A positive strict paired opening result on these 89 released TRAIN pairs justifies an independently released transfer test. A failed physical control is an instrument finding. No general conversation or transfer claim follows from the fixture or TRAIN fit.
