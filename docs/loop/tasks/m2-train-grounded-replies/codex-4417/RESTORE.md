@@ -1,0 +1,15 @@
+# [codex] Restore the 4417 writer data on Wick
+
+[codex] All following directories are under `/mnt/plexpool/uor-r4-corpus/runs`. Verify the named SHA-256 and all manifest members before using any stage. The literal material is private and comes from the previously opened TRAIN universe.
+
+| Stage | Contents | SHA-256 |
+|---|---|---|
+| `codex-4417-natural-qualified.sM1iN3Ie` | Original selection, literal references, edit definitions, detached initial packets and intermediate stages; `members.sha256` | `80baf9b592fe82eb6ba15c8668c06b7eaaac8dea56963a20bca6e4a8fbe3a567` |
+| `codex-4417-independent-replies.YDtcOOAQ` | First independent ballot, `independent-ballot.jsonl` | `c4360aadaf3d2ad55edca63fa66fec6d67a36e2078d5b0321f709ae8637f4db1` |
+| `codex-4417-mixed-ballot.vrBForGv` | Mixed-ticket independent ballot, `ballot.jsonl` | `6c0d09321475e6a547e6ab3ff94c57ef9aa9ebb13b3076cbb74a1b02a6f5e045` |
+| `codex-4417-edit-annotation.RZdO0zkK` | Edited-passage independent ballot, `edit-answers.jsonl` | `d300b3033581f931ee5ef37e416ebffd990b4b0789ddc929381441b5320a99c1` |
+| `codex-4417-invariant-adjudication.UGCRkQdx` | Initial 9/11 invariant adjudication, `adjudication.jsonl` | `60adf52ba046577d95c4cc29a6fa9bdf3a32327dd8c14652f063d08abd63e7d7` |
+| `codex-4417-invariant-final.zFTFSoGO` | Corrected full text, 36 fit and eight internally reserved turns, `members.sha256` | `e7dc14792aa4e3c1ddcc899aba22404d624b6e896dda522391b4580d791bc565` |
+| `codex-4417-invariant-final-adjudication.TW2iWt80` | Final 11/11 invariant adjudication, `adjudication.jsonl` | `76acd11742f9cd087fed40814fbe07d1029835cdf95dcf75024f5c6b9e9694c2` |
+
+[codex] Run [the source replay](references/replay.sh) on Wick. It reconstructs the first selection, article and family split, answers, and edits into a unique directory and compares the outputs byte for byte. The final common targets are a separate stage. Running `jq -en --slurpfile rows ../codex-4417-natural-qualified.sM1iN3Ie/admitted.json --rawfile terms common-qualified.tsv -f common.jq` inside the final stage reproduces its `writer.json`. Final fit and internal diagnostic material must use this stage and the matching typed ID derivatives. The first draft has different targets. [Tokenizer and original ID receipts](targets/README.md)
