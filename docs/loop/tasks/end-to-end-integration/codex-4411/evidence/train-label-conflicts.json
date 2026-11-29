@@ -2,6 +2,17 @@
   "cohort": "TRAIN",
   "kind": "in_sample_exact_label_consistency_bound",
   "groups": 24,
+  "first_contrasting_gold_boundaries": {
+    "question_events": 96,
+    "edit_events": 48,
+    "both_axes": 2,
+    "distinct_events": 142,
+    "marked_eos": 0,
+    "per_group_marked": {
+      "4": 1,
+      "6": 23
+    }
+  },
   "bounds": [
     {
       "retained_identity": "article_passage_question",
