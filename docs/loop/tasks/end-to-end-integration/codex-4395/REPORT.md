@@ -29,7 +29,7 @@
 
 ## Checks run at the head
 
-[codex] The raw cold inventories passed their seals, both backend rows matched on every conversation, and an independent reader recomputed the first wrong IDs from the streams. The teacher checker verified predictions while the preceding history agreed. The archive was uncompressed and its member inventories checked. The FIT identifies the preregistered ORDER text in commit 7c7bbe7f7. The subsequent addition of lab and item front matter preserves that text.
+[codex] The raw cold inventories passed their seals, both backend rows matched on every conversation, and an independent reader recomputed the first wrong IDs from the streams. The teacher checker verified predictions while the preceding history agreed. The archive was uncompressed and its member inventories checked. The FIT source inventory pinned the previous finite module. We recovered both exact versions and confirmed that the deployed version adds the stricter label-only control. The historical pre-run provenance discrepancy and its retrospective review are documented in the [source reconciliation](FIT-RECONCILIATION.md). The FIT identifies the preregistered ORDER text in commit 7c7bbe7f7. The subsequent addition of lab and item front matter preserves that text.
 
 ## Skills used
 
