@@ -20,7 +20,7 @@ Every claim below is [claude]'s. Counts are exact. A check that did not run is w
 12. **The Studio unit test does not load the real artifact.** Its worker is a stand-in, and its two positive loads check the SHA-256 of the test's own tokenizer bytes, because the listed tokenizer is not in the repository. The real load is covered only by the Chrome runs.
 13. **Nothing here runs in CI.** No workflow builds the Studio or runs its Node tests. On Wick two of the seven Studio test files each have one failing test, both for a file that is not in the repository at `origin/main` either: `web/studio/foundry/.github/workflows/studio.yml`.
 14. **48 host tests fail on Wick, none in code this unit changed.** `cargo test` on the integer crate fails 48 tests in 12 targets there, the same 48 with and without the reader feature. 46 report a missing file: bundles read by an absolute laptop path, and fixtures outside the part of the tree copied to Wick. 2 fail a disassembly check of the stack's step on that x86_64 host. The two Rust files this unit changed compile only for `wasm32`, so no native test compiles a changed line. The same tests were not run at `origin/main` on Wick for comparison, and the first run stopped at the first failing target and had to be repeated with `--no-fail-fast`.
-15. **Tokens per second is not a throughput claim.** The engine-only figure in Chrome covers `6,664` ids in `0.0410` s (`0.0326` s in the run before the review). A reply is at most 48 table reads, and the span is too short to carry a rate.
+15. **Tokens per second is not a throughput claim.** The engine-only figure in Chrome covers `6,664` ids in `0.042` s (`0.0410` s and `0.0326` s in two earlier runs). A reply is at most 48 table reads, and the span is too short to carry a rate.
 16. **Loading Qwen3 after the reader drops the reader first.** The reader's worker is released before the Qwen3 load is known to succeed, so a failed Qwen3 load leaves no model loaded. The raw reader mode is not offered in the Studio.
 17. **Slips while running.** The first Chrome wait accepted the page's opening title and read an empty report. A detached build kept its `ssh` attached. One `rsync` listing was cut short by `head`. `wasm-pack` was not on the non-interactive `PATH` on Wick. Each was fixed and re-run; none changed a result. The first version of this report counted `49` tests in the seven Studio test files; they held `50`.
 18. **The first review found faults in this unit's own checks and in the Studio runtime.** Five fresh reviewers read head `1eaa0ee974afab291a1d30dc800b8c886a88dade`, each given the order and one part of the diff. One approved; four asked for changes: 1 high, 9 medium and 18 low findings in all.
@@ -29,9 +29,16 @@ Every claim below is [claude]'s. Counts are exact. A check that did not run is w
     - The parity controls took any error for a refusal. A conversation on which the worker failed was not counted against the run. The Chrome report was not tied to the engine, glue and worker files that ran under Node. A misspelt flag was ignored.
     - The request count saw the page, its frames and those dedicated workers it attached to after they had started, and no WebSocket.
     - This report read as if its six controls had run in Chrome too, while NATIVE-SPACE.md listed five. It said CI runs the integer crate's tests on a full checkout, which was not checked and is not so for the reader feature, and said "six host tests read laptop paths", a count nothing supported. `web/README.md` named the bundle's feature as `serving-wasm`.
-19. **A fix made for that review broke the Studio run's request count, and the run still passed.** Each worker is now held at its start until its requests are being recorded. The driver waited for each DevTools answer in turn, and a held service worker gives no answer until it is let go. The Studio's service worker never started: the log fell from `613` requests to `89` and two runs passed with it. It was found by comparing the two counts. The three commands now go out together, and the Studio run fails unless the service worker is active. With the old ordering that check fails after 60 s; with the new one the worker is active and `615` requests are logged.
+19. **A fix made for that review broke the Studio run's request count, and the run still passed.** Each worker is now held at its start until its requests are being recorded. The driver waited for each DevTools answer in turn, and a held service worker gives no answer until it is let go. The Studio's service worker never started: the log fell from `613` requests to `89` and two runs passed with it. It was found by comparing the two counts. The three commands now go out together, and the Studio run fails unless the service worker is active. With the old ordering that check fails after 60 s; with the new one the worker is active and `615` requests are logged (`617` at this revision, which makes more probe requests).
 20. **Chrome's own traffic had to be told apart from the page's.** With one proxy for the whole browser, a run counted 11 requests that Chrome made for itself. The page now runs in a browser context of its own with its own proxy. Three things Chrome does in every such context still reached that proxy and are turned off by flag for the run: a standing connection to the default search engine, a question to that engine about AI Mode, and the autofill server. A Chrome that adds a fourth will fail the run until it is named.
 21. **Chrome's autofill service tried to reach `content-autofill.googleapis.com` from the Studio's context**, 6 times in an 8-row run and 9 times in a 512-row run, until that Chrome feature was turned off. The attempts were refused at the proxy, so what they would have carried was not seen. They are the browser's doing and not the Studio's, and a person's own Chrome may make them.
+22. **The second review found a gap in the request counts and an overstated summary.** Four fresh reviewers read head `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa`, each given one part of the change since the first review. Two approved; two asked for changes: 1 high, 4 medium and 11 low findings in all.
+    - Chrome sends loopback addresses past a proxy. A request to another loopback port was therefore seen only by the DevTools log, and that log does not reach a shared worker or a window the page opens. Such a request from one of those was in neither count, and the probe did not test it (medium; found in the driver and again in this report's wording, which claimed two counts without that limit).
+    - A target that refused the request log was let go and ran unrecorded, and nothing said so (medium).
+    - The plain summary said every fix had a test that fails without it. Six of the fixes had no such run (high).
+    - Low, in the records: a pass written with no count; a summary sentence that contradicted the list of findings left open; the source read placed under "every number is from runs"; a sentence about CI with no source. Low, in the verifier: an empty panel stopped it on a `TypeError` with no message.
+23. **A shared worker's request to another loopback port was in neither count.** Shown with the loopback setting taken out of this revision's driver: the proxy has neither the page's request to the other loopback port nor the shared worker's, the log has only the page's, and the run exits 1 on two probes. The context's proxy now takes loopback as well, the file server serves its own origin and writes every other request down, and three probes run before each leg.
+24. **A refused request log gave a pass with fewer requests.** Shown by making the attached targets refuse the log: the driver at `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa` passes with `12` requests where a clean run of it has `15`; this one exits 1 and names the two pages and the worker.
 
 ## What changed
 
@@ -42,11 +49,14 @@ Eight commits on `claude/450-studio-answering-model` before this report, the las
 - **Parity gate.** `web/studio/verify_reader_parity.mjs` runs the command line, the engine under Node and the worker under Node, takes a browser report, and fails on any differing id. `web/studio/reader_parity.html` with `assets/js/reader_parity_page.js` is the browser page. `web/studio/verify_reader_browser.mjs` serves the page or the built Studio on a loopback port, drives headless Chrome over the DevTools protocol and counts the requests that leave the origin, in the DevTools request log and at a proxy.
 - **Studio.** `foundry/studio/shell/uor-r4-runtime.mjs`: one entry, `uor-r4:m2-question-reader`, listed only with a same-origin or loopback mirror; the load checks the tokenizer's hash before fetching the artifact, the artifact's length and hash, and the reader, parent and tokenizer the engine reports; replies go through the worker. `chat-model-route.mjs` admits the name. `r4-agent-loop.mjs` gives the reader the bare user sentence, with no grounding text, system prompt or tool round. `tools/reader_model_entry.test.mjs` held ten tests at that commit. The two Qwen3 entries are unchanged and Qwen3 stays the default.
 - **Records.** This report, [NATIVE-SPACE.md](NATIVE-SPACE.md), one row in `docs/research/notebook/m4-serving.md`, one dated paragraph in the roadmap item, and a section in `web/README.md`.
-- **After the first review**, in the commit that carries this revision of the report. No Rust file, and neither the worker script nor the bundle, changed.
+- **After the first review**, in commit `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa`. No Rust file, and neither the worker script nor the bundle, changed.
   - `uor-r4-runtime.mjs`: a reader worker that raises an error, or whose load is refused, fails or is cancelled, is stopped and its owed requests are rejected; each worker's listeners hold that worker and no other. `reader_model_entry.test.mjs` now holds thirteen tests.
   - `verify_reader_parity.mjs`: the controls check the reason given for each refusal and have a passing twin where one exists; a failed conversation, a Chrome report from another engine, glue or worker file, a Chrome report whose own verdict is not `pass`, and an unknown flag each fail the run.
   - `reader_parity_page.js`: a request the worker does not answer in 120 s ends the page as failed; the report carries the hashes of the engine, glue and worker files the origin served.
   - `verify_reader_browser.mjs`: an empty panel and a short or missing count fail; the page runs in a browser context whose proxy is the script's own file server, and Chrome's own requests go to a second listener; a probe request shows both instruments count before their zeros are believed; workers are held at their start; WebSockets are counted; the Studio run requires an active service worker; the browser is stopped and the report written whatever fails.
+- **After the second review**, in the commit that carries this revision of the report. Two scripts and the records changed. No Rust file, no Studio source, and neither the worker script nor the bundle, changed.
+  - `verify_reader_browser.mjs`: the page context's proxy takes loopback addresses too; the file server serves requests for its own origin and writes every other down; a request to another loopback port, and one from a shared worker, are probed before each leg; a target that refuses the request log fails the run; the report says how many targets of each kind were attached.
+  - `verify_reader_parity.mjs`: an empty panel is refused before its first row is read, with a message.
 
 No artifact byte changed. Nothing was trained. No model file is committed. `dev-test.*` was not opened.
 
@@ -61,14 +71,14 @@ Inputs, all on Wick:
 | Parent, M1 seed-1 | `04652a3de8e966a23539b04fbd77c7d9872d9f13a541fcb224d48e766e2c147d` | 86,536,132 |
 | Tokenizer | `a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377` | 265,393 |
 | Panel `m2-reply512` | `40e12f873873313bf3fe3bfb2bd25dade49a9040ed8ae11e481b61e7ec297f2e` | 512 rows |
-| WASM bundle | `f59c5d56dd544a600cbaf5a07fc16e62f2f921c80f3d19bf87117150d6f56000` | built at `5ff6496c2b3eb9bb370b248fbf26fb7e886a2c4f`, and the same bytes from this revision's tree |
+| WASM bundle | `f59c5d56dd544a600cbaf5a07fc16e62f2f921c80f3d19bf87117150d6f56000` | built at `5ff6496c2b3eb9bb370b248fbf26fb7e886a2c4f`, and the same bytes when rebuilt at `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa` |
 | Engine glue script | `d97ac6d53c53b9d014c751ad32806cc1f398bccad0c4bf138c30670def91aee3` | |
 | Worker script | `44273c803e75b5c41223d5ca7e8e6facc12304f959f4c73c99595ea239e74eec` | |
 | Command-line binary | `a3037880935ab99a5151ae3fac8f02e80ca53dc720dadbe369986c8bb729c3f7` | |
 
 The rebuilt carrier's hash is the one in the claude-443 decision card.
 
-Every number below is from runs made after the first review's fixes, with the scripts of this revision. The reply counts and hashes are the same as before the review.
+The run figures below (reply parity, controls, live chat, request counts, Chrome timings) are from runs made after the second review's fixes, with the scripts of this revision. The reply counts and hashes are the same as in every earlier run. The source read that ends this section is a reading at an older commit and not a run.
 
 **Reply parity, limit 48, 512 rows.** The stream hashed is, for each row, the reply length as a little-endian `u64` and then each id as a little-endian `u32`.
 
@@ -98,21 +108,21 @@ The command line's served-words hash is `440d7cd0df34c1553fc72dab09030f88a1275f4
 
 The worker failed on 0 conversations in either mode.
 
-**Requests that leave the origin: two counts, each first shown to count.** The page runs in a browser context of its own. That context's proxy for every address that is not loopback is the script's file server, which writes such a request down and forwards nothing. The DevTools request log covers the page, its frames, its dedicated workers and the Studio's service worker, each held at its start until the log is on. Before either count is read, a page in the same context asks for a `.invalid` address, and both must have that request. Chrome's own requests go to a second listener and are counted apart.
+**HTTP and WebSocket requests that leave the origin: two counts, each made to show on every run that it counts.** The page runs in a browser context of its own. That context's proxy, for every address and for loopback too, is the script's file server: it serves requests for its own origin, writes any other down and forwards nothing. A proxy belongs to the context and not to a page or a worker, so this count does not depend on what made the request. The DevTools request log covers fewer things: the pages the script opens, and the frames, dedicated workers and service worker Chrome attaches under them, each held at its start until the log is on. A target that refuses the log fails the run. Three probes run before each leg. A page in the same context asks for a `.invalid` address and for another loopback port, and both counts must have both requests. A shared worker, which the log does not reach, asks for that other loopback port, and the proxy must have its request. Chrome's own requests go to a second listener and are counted apart.
 
-| Run | Requests in the log | To another origin | From the page's context at the proxy | Probe seen by both | Chrome's own, refused |
-|---|---|---|---|---|---|
-| Parity page, 512 rows | 15 | 0 | 0 | yes | 2, to `clients2.google.com` and `www.gstatic.com` |
-| Built Studio, 8 conversations | 615 | 0 | 0 | yes | 2, to the same two hosts |
-| Built Studio, 512 conversations | 615 | 0 | 0 | yes | 6, to those two, `optimizationguide-pa.googleapis.com` and `accounts.google.com` |
+| Run | Requests in the log | Targets attached | To another origin | From the page's context at the proxy | Probes as required | Chrome's own, refused |
+|---|---|---|---|---|---|---|
+| Parity page, 512 rows | 17 | 2 pages, 1 worker | 0 | 0 | 3 of 3 | 2, to `clients2.google.com` and `www.gstatic.com` |
+| Built Studio, 8 conversations | 617 | 2 pages, 1 frame, 48 workers, 1 service worker | 0 | 0 | 3 of 3 | 2, to the same two hosts |
+| Built Studio, 512 conversations | 617 | the same | 0 | 0 | 3 of 3 | 6, to those two, `optimizationguide-pa.googleapis.com` and `accounts.google.com` |
 
-The log's totals include the probe and the page that makes it. The two counts of requests elsewhere leave the probe out.
+In each run the shared worker's request was at the proxy and not in the log, and no target refused the log. The two pages are the probe's and the leg's. The log's totals include the probe requests and the page that makes them. The two counts of requests elsewhere leave the three probes out.
 
-**Headless Chrome, parity page.** Artifact load 1.762 s. The 512 rows took 0.250 s of wall time with worker round trips and 0.0410 s inside the engine. The page was served the engine, glue and worker files hashed above. 0 page errors.
+**Headless Chrome, parity page.** Artifact load 1.711 s. The 512 rows took 0.281 s of wall time with worker round trips and 0.042 s inside the engine. The page was served the engine, glue and worker files hashed above. 0 page errors.
 
-**Headless Chrome, the built Foundry Studio (488 files), Home Chat.** Models listed: `uor-r4:qwen3-0.6b`, `uor-r4:qwen3-1.7b`, `uor-r4:m2-question-reader`; the default is still `uor-r4:qwen3-0.6b`. The reader loaded 122,111,038 bytes in 1.934 s with its hash verified. 512 of 512 conversations ended in the reference reply. 1,536 user turns were sent, mean 15 ms a send. The Studio's service worker (`/sw.js`) was active with 2 caches. 0 page errors. The 8-conversation run: 8 of 8, 24 user turns, mean 7 ms a send.
+**Headless Chrome, the built Foundry Studio (488 files), Home Chat.** Models listed: `uor-r4:qwen3-0.6b`, `uor-r4:qwen3-1.7b`, `uor-r4:m2-question-reader`; the default is still `uor-r4:qwen3-0.6b`. The reader loaded 122,111,038 bytes in 1.909 s with its hash verified. 512 of 512 conversations ended in the reference reply. 1,536 user turns were sent, mean 15 ms a send. The Studio's service worker (`/sw.js`) was active with 2 caches. 0 page errors. The 8-conversation run: 8 of 8, 24 user turns, mean 9 ms a send.
 
-Report files on Wick, under `~/work/claude/c450/`: `parity-r2.json` (`df32979d65aed952aff08a4c32c7532d20afbe3e8bb267f6f4587942b57907d1`), `browser-page-r2.json` (`a995539a126b5763fd2d5283faec5357cdaa3fa4d6277deffdc801203f0613f7`), `browser-studio-r2-8.json` (`c525023d718feb0222d0500d976b82c7ab0c83f6b3741293da30dc2088537ead`), `browser-studio-r2-512.json` (`85b4702d9b277f51b289e434299963e2b90f51eab6d88bf903653400aa274124`). They are not in the repository.
+Report files on Wick, under `~/work/claude/c450/`: `parity-r3.json` (`78d2f2f9a35d7abee076ad2b30e6530eadfa75a5b99896354da7ff91019ea9ed`), `browser-page-r3.json` (`7d68f06326a67c2d52cc3a002d2e40b80c05ec7d141991cd073e01c4f67f935c`), `browser-studio-r3-8.json` (`475e013758174afabcadde7c576ed32db2073afba3d43d608d64d9f63c553307`), `browser-studio-r3-512.json` (`36e0ae19c30b8f391da04ab3849417b0fd4657e3b75b002d4af345907dd6470b`). They are not in the repository.
 
 **Source read against §3.3**, at `6eb04c80e1187861a710fe6043dc21d8c1eb8ddb`, of `crates/uor-r4-discrete/src/conjunction.rs` before its test module and of `conjunction/{told,saved,route,kin,trunk_key,bind}.rs`:
 
@@ -123,33 +133,52 @@ Report files on Wick, under `~/work/claude/c450/`: `parity-r2.json` (`df32979d65
 
 ## Checks run at the head
 
-Run on Wick unless stated. The Rust sources at this report's head are those of `6eb04c80e1187861a710fe6043dc21d8c1eb8ddb`. The JavaScript sources are this revision's: the changed files were copied to Wick and their SHA-256 compared with the laptop's (`verify_reader_browser.mjs` `854ba9ddf8de150471c1adcee60dbadb138e858441dc4cecb99b61e51adc8320`, `verify_reader_parity.mjs` `e746e636dc3cecd761ef79354baf1fc27c6a8f542405b39194939846582b043e`, `reader_parity_page.js` `fa6ff3af76265d7d36acd5e5ccb9d9b295efb2c49133f3885c6f353f523b3d49`).
+Run on Wick unless stated. The Rust sources at this report's head are those of `6eb04c80e1187861a710fe6043dc21d8c1eb8ddb`. The JavaScript sources are this revision's: the changed files were copied to Wick and their SHA-256 compared with the laptop's (`verify_reader_browser.mjs` `626f478cc3f23b012401e4d13d4a0921357e7f7226edfdf9c3208ab97bb2b16e`, `verify_reader_parity.mjs` `a97864c7fd886a066208dfed25f747f53486030e63244c5eae6bd001e7b699ef`, `reader_parity_page.js` `fa6ff3af76265d7d36acd5e5ccb9d9b295efb2c49133f3885c6f353f523b3d49`).
 
 Run at this revision:
 
 - `verify_reader_parity.mjs` with the Chrome report and the recorded hash: verdict `equal`, no failure, exit 0.
-- `verify_reader_browser.mjs page`: pass. `verify_reader_browser.mjs studio --rows 8`: pass, 8 of 8. `--rows 512`: pass, 512 of 512.
-- `build_foundry_studio.sh` on this revision's tree: exit 0, 488 files; the bundle and the worker script have the hashes above.
-- `node --test` on seven Studio test files: 53 tests, 51 pass, 2 fail (item 13). `reader_model_entry.test.mjs`: 13 of 13, on Wick and on the laptop.
-- `node --check` on the four changed scripts, on the laptop: exit 0.
+- `verify_reader_browser.mjs page`: pass, 512 of 512. `verify_reader_browser.mjs studio --rows 8`: pass, 8 of 8. `--rows 512`: pass, 512 of 512.
+- `reader_model_entry.test.mjs` on the laptop: 13 of 13. `node --check` on the two scripts changed since `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa`, on the laptop: exit 0.
 
-Each fix shown to matter, by running the check without it:
+Run at `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa` and not again. The two scripts changed since are not read by these, and the built Studio holds neither:
 
-- With the runtime's review fix set aside, `reader_model_entry.test.mjs` gives 9 pass and 4 fail. Three one-line changes to the runtime each make exactly one test fail: dropping the `sha256_verified` check, counting every mirror as off-origin, and loosening the tokenizer-label check.
-- An empty panel: the driver before the review exits 0 with "0/0 all rows equal"; this one exits 1, "the panel has no rows".
-- A wrong recorded hash: verdict `differs`, exit 1. A misspelt flag, in either script: "unknown argument", exit 1.
-- One conversation forced to count as failed, and a Chrome report naming another engine file: this verifier gives `differs` and names both; the verifier before the review gives `equal`, exit 0.
+- `build_foundry_studio.sh`: exit 0, 488 files; the bundle and the worker script have the hashes above.
+- `node --test` on seven Studio test files on Wick: 53 tests, 51 pass, 2 fail (item 13). `reader_model_entry.test.mjs` there: 13 of 13.
+- `node --check` on the four scripts that commit changed, on the laptop: exit 0.
+
+Fixes shown by a run without them:
+
+- The runtime's first-review fix set aside: `reader_model_entry.test.mjs` gives 9 pass and 4 fail. Three one-line changes to the runtime each make exactly one test fail: dropping the `sha256_verified` check, counting every mirror as off-origin, and loosening the tokenizer-label check.
+- An empty panel in the driver: the driver before the first review exits 0 with "0/0 all rows equal"; this one exits 1, "the panel has no rows".
+- One conversation forced to count as failed, and a Chrome report naming another engine file: this verifier gives `differs` and names both; the verifier before the first review gives `equal`, exit 0.
+- A Chrome report whose own verdict is `fail`: this verifier gives `differs`, exit 1; the same script with that one check taken out gives `equal`, exit 0.
+- A misspelt flag, `--browser-reprot`: the verifier before the first review ignores it, compares no Chrome report and gives `equal`, exit 0; this one stops on "unknown argument", exit 1. The driver stops the same way on a misspelt flag; the driver before the first review was not run with one.
 - The service worker held at its start (item 19): the Studio run fails; with the fix it passes.
+- The loopback setting taken out (item 23): exit 1 on two probes; with it, pass.
+- Attached targets made to refuse the log (item 24): the driver at `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa` passes with 12 requests; this one exits 1.
+- An empty panel in the verifier: at `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa` it exits 1 on a `TypeError` with no message; this one exits 1 with "the panel has no rows". Neither prints a report. This is a clearer message, not a false pass caught.
+
+Checks seen to fail when they should, which are not fixes:
+
+- A wrong recorded hash: verdict `differs`, exit 1.
 - A request that reaches the page's proxy fails the run. Five runs failed that way, each on requests Chrome made for itself: one with a single proxy for the whole browser and four with the context's own (items 20 and 21).
+
+Changed after a review and not shown by a run without the change:
+
+- The reason checks in the controls. Each control passes with the reason quoted above; no run was made in which a refusal came for another reason.
+- WebSocket counting in the request log. No page here opens a WebSocket.
+- The parity page's 120 s limit on a request to its worker.
+- The driver's refusal of a short or missing count in the page's report.
 
 Run at `6eb04c80e1187861a710fe6043dc21d8c1eb8ddb` and not again, because no Rust file changed since:
 
-- `cargo test --no-fail-fast -p uor-r4-integer --features reader-serving`: 85 test targets, 1,026 passed, 48 failed, 10 ignored. With `--features serving-wasm` and no reader: 84 targets, 1,024 passed, 48 failed, 10 ignored. The 48 failing tests have the same names in both runs and sit in 12 targets (item 14). The second Done-Check line, "host tests pass", is therefore not shown on Wick. CI's `fmt / clippy / tests / no_std / κ` job runs the workspace's tests with default features, which do not include `reader-serving`; no CI job ran this crate's tests with the reader feature.
+- `cargo test --no-fail-fast -p uor-r4-integer --features reader-serving`: 85 test targets, 1,026 passed, 48 failed, 10 ignored. With `--features serving-wasm` and no reader: 84 targets, 1,024 passed, 48 failed, 10 ignored. The 48 failing tests have the same names in both runs and sit in 12 targets (item 14). The second Done-Check line, "host tests pass", is therefore not shown on Wick. The `fmt / clippy / tests / no_std / κ` job in `.github/workflows/ci.yml` runs `cargo nextest run --workspace` with default features, which do not include `reader-serving`. That is read from the workflow file and not taken from a CI run; no CI job ran this crate's tests with the reader feature.
 - `cargo test -p uor-r4-reader-runtime`: 105 passed, 0 failed.
 - `cargo check -p uor-r4-integer --target wasm32-unknown-unknown --features reader-serving --lib`: exit 0.
 - `scripts/audit_zero_matmul_wasm.py --serving --call-graph` on the bundle: 7 of 7 pass, float 0 and unclassified 0 on each; `step` counts 152 integer multiplies and 24 integer divides, which D80 and D81 allow. `replyDiscrete`: `NOT_RUN` (item 9).
 
-Review: five fresh reviewers at `1eaa0ee974afab291a1d30dc800b8c886a88dade` (item 18). The second and last round, on the changes made since, is recorded on the pull request.
+Review: five fresh reviewers at `1eaa0ee974afab291a1d30dc800b8c886a88dade` (item 18) and four at `e583f29b78e39e9d37b1e74b3fa847a68eaf14aa` (item 22). One more fresh reading, of the changes made since, is recorded on the pull request.
 
 ## Skills used
 
@@ -163,9 +192,10 @@ Review: five fresh reviewers at `1eaa0ee974afab291a1d30dc800b8c886a88dade` (item
 - **A reader that keeps told turns.** A later development reader, SHA-256 beginning `5aa32190`, is not what this unit serves. Whether it removes items 5 and 6 is unmeasured.
 - **Other browsers and machines**, and a visible window.
 - **CI.** No job builds the Studio or runs the web checks; `studio.yml` is missing from the Foundry folder.
-- **Limits of the two request counts.** The DevTools log was seen to reach a service worker through its page; a shared worker was not tried, and the proxy is the only count that would see one. The proxy's zero depends on three Chrome flags (item 20). Chrome's own requests are counted and not judged.
+- **Limits of the two request counts.** Both count HTTP and WebSocket requests. Neither sees UDP, so a WebRTC connection would be missed by both. The proxy count covers the page's whole browser context: a shared worker is probed on every run; a window opened by the page was not tried. The DevTools log covers pages, frames, dedicated workers and the service worker, and does not reach a shared worker. The proxy's zero depends on three Chrome flags (item 20). Chrome's own requests are counted and not judged.
+- **Six low findings of the second review, left as they are.** In the runtime: the guard that keeps a loaded Qwen3 model's state when a stale reader worker stops has no test, and the failed-load path clears that state without the guard; by reading, nothing reaches either today. In the driver: a missing build file or a bad argument stops it before any report is written, with a message and a non-zero exit; a page call that never settles while Chrome stays up hangs the run; WebRTC is not forced through the proxy. In the parity page: the 120 s limit also covers the artifact load, so a slow machine could fail a sound run.
 - **Four low findings of the first review, left as they are.** In the worker: a load refused for its hash leaves the engine's handle unfreed; a reply limit above 256 is refused where it could be capped; on a turn with no question the tokens-per-second figure is computed from the fallback text's ids; raw mode writes the shown replies into the history.
 
 ## Plain summary
 
-The model that answers questions now runs in the browser Studio. On 512 test conversations the browser gives exactly the reply the command line gives, token for token, and the built Studio's chat ends all 512 in the expected answer. While it did, the Studio's page asked for nothing outside its own address, by two separate counts that were each first shown to work; Chrome itself tried to reach Google services, and those calls were refused and counted apart. A first review found real faults in the checks and in how the Studio handles a failed model load; they are fixed, each with a test that fails without the fix. It answers the kind of question it was trained on and nothing else: a second statement gets an answer nobody asked for, and a repeated question is right about half the time. It is not on the public Studio, because putting the model file online is a release that waits for the owner. The M7 milestone count does not move.
+The model that answers questions now runs in the browser Studio. On 512 test conversations the browser gives exactly the reply the command line gives, token for token, and the built Studio's chat ends all 512 in the expected answer. While it did, the Studio's page made no HTTP or WebSocket request outside its own address, by two separate counts that each have to show on every run that they count; Chrome itself tried to reach Google services, and those calls were refused and counted apart. Two rounds of review found real faults in the checks, in this report's wording and in how the Studio handles a model load that fails. The high and medium ones are fixed. The report lists which fixes were shown by a run without them and which were only read, and ten low findings are left and listed. It answers the kind of question it was trained on and nothing else: a second statement gets an answer nobody asked for, and a repeated question is right about half the time. It is not on the public Studio, because putting the model file online is a release that waits for the owner. The M7 milestone count does not move.

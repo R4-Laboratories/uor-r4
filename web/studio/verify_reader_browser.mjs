@@ -4,12 +4,15 @@
 // server on the page's origin, so the page reads nothing from anywhere else.
 //
 // Two instruments watch for a request to anywhere else. The page runs in a browser context of
-// its own, whose proxy for every address that is not loopback is this script's file server: such
-// a request from the page, a frame or any kind of worker is written down there and not
-// forwarded. The DevTools request log covers the page, its frames and its dedicated workers (each
-// held at its start until the log is on), and is the one that sees a request to another loopback
-// port. Before either is believed, a page in that context asks for an address that is not
-// loopback and both must have it.
+// its own, whose proxy for every address, loopback included, is this script's file server. The
+// proxy belongs to the context and not to a target, so each HTTP or WebSocket request made in
+// that context arrives there: one for the page's own origin is served, any other is written down
+// and not forwarded. The DevTools request log covers fewer things, by name: the page, its
+// frames, its dedicated workers and its service worker, each held at its start until the log is
+// on. A target the log cannot be turned on for fails the run. Before either is believed, a page
+// in that context asks for an address that is not loopback and for another loopback port, and
+// both instruments must have both requests; and a shared worker, which the log does not reach,
+// asks for that other loopback port, and the proxy must have its request.
 //
 // What Chrome asks for on its own account (time, sign-in, update checks) goes to a second
 // listener, the proxy the browser is launched with. It is counted apart and forwarded nowhere.
@@ -118,20 +121,32 @@ function hostOf(target) {
 }
 
 // Serves `root`, and each `/reader-files/<name>` from the file `named` gives for it. It is also
-// the proxy of the page's browser context for every address that is not loopback: such a request
-// arrives with a full address on its request line, or as CONNECT, is kept in `proxied` and is
-// answered here. Nothing is forwarded.
+// the proxy of the page's browser context for every address, loopback included, so what that
+// context asks for arrives with a full address on its request line, or as CONNECT. A request for
+// this server's own origin is served. Any other is kept in `proxied` and answered here. Nothing
+// is forwarded.
 async function startServer(root, named) {
     const proxied = [];
+    let origin = null;
     const server = createServer((req, res) => {
         try {
-            if (/^[a-z][a-z0-9+.-]*:\/\//i.test(req.url)) {
-                proxied.push(req.url);
-                res.writeHead(502, { 'content-type': 'text/plain' });
-                res.end('this harness forwards nothing');
-                return;
+            let asked = req.url;
+            if (/^[a-z][a-z0-9+.-]*:\/\//i.test(asked)) {
+                let address = null;
+                try {
+                    address = new URL(asked);
+                } catch {
+                    // An address that cannot be read is not this origin's: it is written down.
+                }
+                if (address?.origin !== origin) {
+                    proxied.push(req.url);
+                    res.writeHead(502, { 'content-type': 'text/plain' });
+                    res.end('this harness forwards nothing');
+                    return;
+                }
+                asked = `${address.pathname}${address.search}`;
             }
-            let path = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
+            let path = decodeURIComponent(new URL(asked, 'http://127.0.0.1').pathname);
             let full = null;
             if (path.startsWith(`/${MIRROR}/`)) {
                 full = named[path.slice(MIRROR.length + 2)] ?? null;
@@ -162,7 +177,8 @@ async function startServer(root, named) {
         socket.end('HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n');
     });
     await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
-    return { server, proxied, origin: `http://127.0.0.1:${server.address().port}` };
+    origin = `http://127.0.0.1:${server.address().port}`;
+    return { server, proxied, origin };
 }
 
 function chromeBinary() {
@@ -255,6 +271,10 @@ async function connect(wsUrl) {
     const pending = new Map();
     const requests = [];
     const pageErrors = [];
+    // Every target attached, counted by kind: the pages this script opens and what Chrome attaches
+    // under them. And those of them whose request log could not be turned on.
+    const attached = {};
+    const unlogged = [];
     let nextId = 1;
     let closed = false;
     // A browser that went away answers nothing: what was asked of it fails at once.
@@ -296,12 +316,22 @@ async function connect(wsUrl) {
             // first fetch is in the log too. Waiting for each answer in turn left the Studio's
             // service worker held for good: it gave no answer until it was let go.
             const child = message.params.sessionId;
-            send('Network.enable', {}, child).catch(() => {});
-            send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, child).catch(() => {});
+            const kind = message.params.targetInfo?.type ?? 'unknown';
+            attached[kind] = (attached[kind] ?? 0) + 1;
+            // A target that refuses the log, or refuses to hold what it starts, is let go all the
+            // same and runs with requests the log does not have: it is named, and the run fails
+            // on it. One that went away while still held ran nothing; Chrome answers for it that
+            // the session is not found.
+            const refused = (error) => {
+                if (closed || /session with given id not found/i.test(error.message)) return;
+                unlogged.push(`${kind} ${message.params.targetInfo?.url ?? ''}: ${error.message}`);
+            };
+            send('Network.enable', {}, child).catch(refused);
+            send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, child).catch(refused);
             send('Runtime.runIfWaitingForDebugger', {}, child).catch(() => {});
         }
     });
-    return { send, requests, pageErrors, isClosed: () => closed, close: () => ws.close() };
+    return { send, requests, pageErrors, attached, unlogged, isClosed: () => closed, close: () => ws.close() };
 }
 
 // Opens `url` in the browser context `contextId`, the one whose proxy is the file server.
@@ -345,22 +375,52 @@ function offOrigin(requests, origin) {
 }
 
 // A count of zero is believed only from an instrument shown to count. A page on the origin, in
-// the same browser context as the leg, asks for an address that is not loopback: the context's
-// proxy and the request log must each have that request. `.invalid` never resolves, so without
-// the proxy the request reaches nothing and the check fails.
-async function proveInstruments(cdp, contextId, origin, proxied) {
-    const url = `http://uor-reader-instrument-probe.invalid/${Date.now().toString(36)}`;
+// the same browser context as the leg, asks for two addresses: one that is not loopback, and one
+// on another loopback port (`otherLoopback`, a listener of this script). The context's proxy and
+// the request log must each have both. `.invalid` never resolves, so without the proxy that
+// request reaches nothing; and Chrome sends loopback past a proxy unless told not to, so without
+// that setting the second request goes straight to the other port and the proxy never has it.
+//
+// The page then starts a shared worker that asks for the other loopback port. The request log
+// does not reach a shared worker, so this is the request that would be in neither count if
+// loopback went past the proxy: the proxy must have it.
+async function proveInstruments(cdp, contextId, origin, proxied, otherLoopback) {
+    const token = Date.now().toString(36);
+    const elsewhere = `http://uor-reader-instrument-probe.invalid/${token}`;
+    const loopback = `${otherLoopback}/uor-reader-instrument-probe/${token}`;
+    const shared = `${loopback}/shared-worker`;
     const page = await openPage(cdp, contextId, `${origin}/instrument-probe`);
     await page.until(`return location.origin === ${JSON.stringify(origin)};`, 30, 'the probe page to open');
-    await page.run(`await fetch(${JSON.stringify(url)}, { mode: 'no-cors', cache: 'no-store' }).catch(() => null); return true;`);
+    for (const url of [elsewhere, loopback]) {
+        await page.run(`await fetch(${JSON.stringify(url)}, { mode: 'no-cors', cache: 'no-store' }).catch(() => null); return true;`);
+    }
+    const sharedAsked = await page.run(`
+        const source = 'onconnect = (event) => fetch(' + JSON.stringify(${JSON.stringify(shared)})
+            + ', { mode: "no-cors", cache: "no-store" }).catch(() => null).then(() => event.ports[0].postMessage("asked"));';
+        const worker = new SharedWorker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })));
+        return await new Promise((done) => {
+            const timer = setTimeout(() => done(false), 15000);
+            worker.onerror = () => { clearTimeout(timer); done(false); };
+            worker.port.onmessage = () => { clearTimeout(timer); done(true); };
+        });
+    `).catch(() => false);
     await page.close();
     const probe = {
-        url,
-        seen_at_the_proxy: proxied.includes(url),
-        seen_in_the_request_log: cdp.requests.includes(url),
+        urls: [elsewhere, loopback, shared],
+        seen_at_the_proxy: proxied.includes(elsewhere),
+        seen_in_the_request_log: cdp.requests.includes(elsewhere),
+        loopback_seen_at_the_proxy: proxied.includes(loopback),
+        loopback_seen_in_the_request_log: cdp.requests.includes(loopback),
+        shared_worker_asked: sharedAsked === true,
+        shared_worker_seen_at_the_proxy: proxied.includes(shared),
+        shared_worker_seen_in_the_request_log: cdp.requests.includes(shared),
     };
     check(probe.seen_at_the_proxy, 'the page context\'s proxy did not see the probe request: its count of zero means nothing');
     check(probe.seen_in_the_request_log, 'the DevTools request log did not see the probe request: its count of zero means nothing');
+    check(probe.loopback_seen_at_the_proxy, 'the page context\'s proxy did not see the probe request to another loopback port: its count of zero means nothing for loopback');
+    check(probe.loopback_seen_in_the_request_log, 'the DevTools request log did not see the probe request to another loopback port');
+    check(probe.shared_worker_asked, 'the shared-worker probe did not run');
+    check(probe.shared_worker_seen_at_the_proxy, 'the page context\'s proxy did not see a shared worker\'s request to another loopback port');
     return probe;
 }
 
@@ -531,10 +591,12 @@ try {
     chrome = await launchChrome(profileDir, sink.address);
     cdp = await connect(chrome.wsUrl);
     version = await cdp.send('Browser.getVersion');
-    // The page's own browser context. Its proxy is the file server, so a request it makes to an
-    // address that is not loopback is told apart from what the browser asks for itself.
-    const { browserContextId } = await cdp.send('Target.createBrowserContext', { proxyServer: origin });
-    probe = await proveInstruments(cdp, browserContextId, origin, proxied);
+    // The page's own browser context. Its proxy is the file server, so what it asks for is told
+    // apart from what the browser asks for itself. `<-loopback>` takes away Chrome's rule that
+    // loopback addresses go past a proxy: without it a request to another loopback port, from a
+    // target the request log does not cover, would be in neither count.
+    const { browserContextId } = await cdp.send('Target.createBrowserContext', { proxyServer: origin, proxyBypassList: '<-loopback>' });
+    probe = await proveInstruments(cdp, browserContextId, origin, proxied, sink.address);
     result = args.leg === 'page'
         ? await pageLeg(args, cdp, browserContextId, origin, root)
         : await studioLeg(args, cdp, browserContextId, origin);
@@ -550,12 +612,15 @@ try {
     }
     await rm(profileDir, { recursive: true, force: true }).catch(() => {});
 }
-// The probe is the one request both instruments were meant to see; it is not the page's.
+// The two probes are the requests both instruments were meant to see; they are not the page's.
 check(probe !== null, 'the instruments were not shown to count: no probe was made');
-const away = cdp ? offOrigin(cdp.requests, origin).filter((url) => url !== probe?.url) : [];
-const reached = proxied.filter((target) => target !== probe?.url);
+const probes = probe?.urls ?? [];
+const away = cdp ? offOrigin(cdp.requests, origin).filter((url) => !probes.includes(url)) : [];
+const reached = proxied.filter((target) => !probes.includes(target));
+const unlogged = cdp?.unlogged ?? [];
 check(away.length === 0, `requests to another origin were seen: ${JSON.stringify(away.slice(0, 8))}`);
-check(reached.length === 0, `the page's browser context asked for an address that is not loopback: ${JSON.stringify(reached.slice(0, 8))}`);
+check(reached.length === 0, `the page's browser context asked for an address other than its own origin: ${JSON.stringify(reached.slice(0, 8))}`);
+check(unlogged.length === 0, `the request log could not be turned on for: ${JSON.stringify(unlogged.slice(0, 8))}`);
 const report = {
     ...(result ?? {}),
     leg: args.leg,
@@ -570,7 +635,17 @@ const report = {
     off_origin_request_origins: [...new Set(away.map((url) => new URL(url).origin))],
     requests_refused_at_the_proxy: reached.length,
     proxy_request_targets: [...new Set(reached)].slice(0, 20),
-    instrument_probe: probe ? { seen_at_the_proxy: probe.seen_at_the_proxy, seen_in_the_request_log: probe.seen_in_the_request_log } : null,
+    instrument_probe: probe ? {
+        seen_at_the_proxy: probe.seen_at_the_proxy,
+        seen_in_the_request_log: probe.seen_in_the_request_log,
+        loopback_seen_at_the_proxy: probe.loopback_seen_at_the_proxy,
+        loopback_seen_in_the_request_log: probe.loopback_seen_in_the_request_log,
+        shared_worker_asked: probe.shared_worker_asked,
+        shared_worker_seen_at_the_proxy: probe.shared_worker_seen_at_the_proxy,
+        shared_worker_seen_in_the_request_log: probe.shared_worker_seen_in_the_request_log,
+    } : null,
+    request_log_targets: cdp?.attached ?? {},
+    targets_without_a_request_log: unlogged.slice(0, 20),
     browser_own_requests_refused: sink.asked.length,
     browser_own_request_hosts: [...new Set(sink.asked.map(hostOf))].slice(0, 20),
     page_errors: cdp?.pageErrors.slice(0, 10) ?? [],

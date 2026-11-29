@@ -82,6 +82,8 @@ const artifactBytes = readFileSync(args.artifact);
 const parentBytes = readFileSync(args.parent);
 const panelBytes = readFileSync(args.panel);
 const panel = JSON.parse(panelBytes);
+// Said here, before anything reads the first row: an empty panel would give "0 of 0 equal".
+if (!Array.isArray(panel) || panel.length === 0) throw new Error('the panel has no rows');
 const tokenizerArtifact = JSON.parse(readFileSync(args.tokenizer));
 const pkgDir = resolve(here, 'pkg');
 const glueFile = resolve(pkgDir, 'uor_r4_integer.js');
@@ -101,7 +103,6 @@ const cli = JSON.parse(execFileSync(args.cli, ['words', args.artifact, args.pane
 check(cli.prompts === panel.length, `command line read ${cli.prompts} prompts; the panel has ${panel.length}`);
 check(cli.artifact_sha256 === sha256Hex(artifactBytes), 'command line and this script hash the artifact differently');
 check(cli.panel_sha256 === sha256Hex(panelBytes), 'command line and this script hash the panel differently');
-check(Array.isArray(panel) && panel.length > 0, 'the panel has no rows');
 // Every "same reader" check below compares against this; two missing values must not count as equal.
 check(SHA256_HEX.test(String(cli.reader_sha256)), `the command line names no reader: ${cli.reader_sha256}`);
 
