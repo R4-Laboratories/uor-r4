@@ -46,7 +46,7 @@ The reply ids of the `512` rows of `m2-reply512` at a limit of `48`. For each ro
 
 The command line's served-words hash, `440d7cd0df34c1553fc72dab09030f88a1275f4a94d007f45200f121a46923de`, is the one claude-443 recorded for this reader [claude].
 
-Controls, all refused as expected: one changed reader byte, one changed parent byte, a reply asked of the parent alone (engine and worker), a prompt id past the vocabulary. A limit of two returns a prefix of the limit-48 reply [claude].
+Controls, nine, under Node, each refusal checked by the reason it gives. Refused: one changed reader byte and one changed parent byte (`question reader or parent binding mismatch`), a reply asked of the parent alone (engine and worker), generation asked of the parent alone (worker), a prompt id past the vocabulary. Accepted, as the twins of two refusals: the carrier with one byte changed and changed back, and a prompt ending in the last id of the vocabulary. A limit of two returns a prefix of the limit-48 reply [claude].
 
 ## 4. Gradient and update
 

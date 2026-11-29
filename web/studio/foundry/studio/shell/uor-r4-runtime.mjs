@@ -541,37 +541,50 @@ function readerSource(entry = NATIVE_READER_MODEL) {
 
 function ensureReaderWorker() {
   if (readerWorker) return readerWorker;
-  readerWorker = new Worker(new URL('./uor/js/uor_model_worker.js', BASE), { type: 'module' });
-  readerWorker.pending = new Map();
-  readerWorker.addEventListener('message', ({ data }) => {
-    const entry = data && typeof data === 'object' ? readerWorker.pending.get(data.id) : null;
+  const w = new Worker(new URL('./uor/js/uor_model_worker.js', BASE), { type: 'module' });
+  w.pending = new Map();
+  // Both listeners hold this worker, never the module's current one: an event that arrives after
+  // this worker was stopped finds its own emptied map and is dropped.
+  w.addEventListener('message', ({ data }) => {
+    const entry = data && typeof data === 'object' ? w.pending.get(data.id) : null;
     if (!entry || data.action === 'stream_token') return;
     if (String(data.action).endsWith('_error')) {
-      readerWorker.pending.delete(data.id);
+      w.pending.delete(data.id);
       entry.reject(new Error(data.error || 'UOR-R4 question reader operation failed'));
       return;
     }
     if (data.action !== entry.expectAction) return;
-    readerWorker.pending.delete(data.id);
+    w.pending.delete(data.id);
     entry.resolve(data);
   });
-  readerWorker.addEventListener('error', (err) => {
-    for (const [id, entry] of readerWorker.pending.entries()) {
-      readerWorker.pending.delete(id);
-      entry.reject(new Error(err?.message || 'UOR-R4 question reader worker error'));
-    }
+  // A worker that raised an error answers nothing more. It is stopped, so the next call starts a
+  // fresh worker and loads the artifact again.
+  w.addEventListener('error', (err) => {
+    stopReaderWorker(w, err?.message || 'UOR-R4 question reader worker error');
   });
-  return readerWorker;
+  readerWorker = w;
+  return w;
 }
 
-// Frees the reader's memory when a V13 model takes its place.
-function releaseReaderWorker() {
-  if (!readerWorker) return;
-  for (const entry of readerWorker.pending.values()) {
-    entry.reject(new Error('UOR-R4 question reader was released'));
-  }
-  readerWorker.terminate();
+// Stops one reader worker: every request it still owed is rejected with `reason` and its memory
+// is freed. Where it was the current worker, no reader is loaded afterwards.
+function stopReaderWorker(w, reason) {
+  const owed = [...w.pending.values()];
+  w.pending.clear();
+  for (const entry of owed) entry.reject(new Error(reason));
+  w.terminate();
+  if (readerWorker !== w) return;
   readerWorker = null;
+  if (loadedModelId === NATIVE_READER_MODEL.id) {
+    loadedModelId = null;
+    loadedCapabilities = null;
+    loadedHydrationProvenance = null;
+  }
+}
+
+// Frees the reader's memory when a V13 model takes its place or a reader load did not finish.
+function releaseReaderWorker() {
+  if (readerWorker) stopReaderWorker(readerWorker, 'UOR-R4 question reader was released');
 }
 
 function callReaderWorker(action, payload, expectAction, transfer = []) {
@@ -655,6 +668,10 @@ async function loadReaderEntry(entry, { signal, allowOffOriginHydration = false 
       'model_loaded',
       [bytes.buffer],
     );
+    // The worker cannot be interrupted while it loads; a load cancelled meanwhile is not kept.
+    if (signal?.aborted) {
+      throw Object.assign(new Error('UOR-R4 question reader load cancelled'), { name: 'AbortError' });
+    }
     const caps = resp.capabilities || {};
     if (
       caps.can_reply !== true ||
@@ -715,6 +732,9 @@ async function loadReaderEntry(entry, { signal, allowOffOriginHydration = false 
       hydrationProvenance: loadedHydrationProvenance,
     };
   } catch (err) {
+    // A load that was refused, failed or cancelled leaves no reader behind: the worker may
+    // already hold the artifact's 122 MB.
+    releaseReaderWorker();
     loadedModelId = null;
     loadedCapabilities = null;
     loadedHydrationProvenance = null;

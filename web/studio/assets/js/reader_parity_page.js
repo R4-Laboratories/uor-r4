@@ -45,12 +45,40 @@ worker.addEventListener('error', (event) => {
     for (const entry of waiting.values()) entry.reject(new Error(event.message || 'worker error'));
     waiting.clear();
 });
+// A worker that hangs, or answers under another id, ends the run as a failure, not as a wait.
+const ANSWER_SECONDS = 120;
 function ask(action, payload) {
     const id = `p${nextId++}`;
     return new Promise((resolve, reject) => {
-        waiting.set(id, { resolve, reject });
+        const timer = setTimeout(() => {
+            waiting.delete(id);
+            reject(new Error(`the worker gave no answer to ${action} in ${ANSWER_SECONDS} s`));
+        }, ANSWER_SECONDS * 1000);
+        waiting.set(id, {
+            resolve: (value) => {
+                clearTimeout(timer);
+                resolve(value);
+            },
+            reject: (error) => {
+                clearTimeout(timer);
+                reject(error);
+            },
+        });
         worker.postMessage({ action, id, payload });
     });
+}
+
+// The code this origin serves for the worker: the engine, its glue and the worker script. The
+// verifier holds these against the files it ran under Node, so a report made with another
+// build is not taken for this one.
+async function servedCodeHashes() {
+    const hashOf = async (path) => sha256Hex(await fetchBytes(new URL(path, import.meta.url)));
+    const [wasm, glue, workerJs] = await Promise.all([
+        hashOf('../../pkg/uor_r4_integer_bg.wasm'),
+        hashOf('../../pkg/uor_r4_integer.js'),
+        hashOf('./uor_model_worker.js'),
+    ]);
+    return { wasm_sha256: wasm, glue_js_sha256: glue, worker_js_sha256: workerJs };
 }
 
 async function run() {
@@ -112,6 +140,7 @@ async function run() {
     const report = {
         schema: 'uor-r4.reader-browser-parity/1',
         user_agent: navigator.userAgent,
+        ...(await servedCodeHashes()),
         artifact_bytes: artifact.byteLength,
         artifact_sha256: artifactSha256,
         artifact_schema: caps.schema,

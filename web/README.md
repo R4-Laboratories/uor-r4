@@ -6,7 +6,7 @@ The WASM bundle, the demo stack, the tokenizer, the page-load/worker/parity chec
 
 ## Build the WASM bundle and verify the Studio worker locally
 
-Build the `crates/uor-r4-integer` (`serving-wasm`) WebAssembly bundle into the gitignored `web/studio/pkg/` directory, generate the deterministic synthetic stack fixture (`synthetic-stack.lut`), and run the automated Studio worker verification and D11 instruction audit:
+Build the `crates/uor-r4-integer` WebAssembly bundle (feature `reader-serving`, which includes `serving-wasm` and adds the question reader's reply) into the gitignored `web/studio/pkg/` directory, generate the deterministic synthetic stack fixture (`synthetic-stack.lut`), and run the automated Studio worker verification and D11 instruction audit:
 
 ```sh
 RUSTFLAGS="-C target-feature=-simd128" wasm-pack build crates/uor-r4-integer --target web --no-opt --out-dir ../../web/studio/pkg -- --features reader-serving
@@ -33,6 +33,8 @@ node web/studio/verify_reader_parity.mjs --artifact A.d11 --panel panel.json --p
 node web/studio/verify_reader_browser.mjs studio --dist web/studio/dist --artifact A.d11 --panel panel.json --tokenizer tokenizer-seed-1.json --rows 8
 ```
 
-The first runs the parity page in headless Chrome and writes its report. The second compares the reply ids of the command line, the engine under Node, the Studio worker under Node and that Chrome report, and fails on any differing id. The third drives the built Studio's Home Chat in headless Chrome. Both Chrome runs count the requests that leave the page's origin.
+The first runs the parity page in headless Chrome and writes its report. The second compares the reply ids of the command line, the engine under Node, the Studio worker under Node and that Chrome report, and fails on any differing id; it also fails when the Chrome report was made with another engine, glue or worker file than the ones it ran itself. The third drives the built Studio's Home Chat in headless Chrome.
+
+Both Chrome runs fail on a request from the page to anywhere but its own origin, by two counts. The page runs in a browser context of its own, whose proxy for every address that is not loopback is the script's file server: it writes the request down and forwards nothing. The DevTools request log covers the page, its frames, its dedicated workers and the Studio's service worker. A probe request must show up in both before their zeros are believed. What Chrome asks for on its own account goes to a second listener and is counted apart; three Chrome features that would otherwise use the page's context are turned off by flag, and the script's comments name them.
 
 The Studio lists `uor-r4:m2-question-reader` only when a same-origin or loopback folder serves `m2-question-reader.d11` and `tokenizer-seed-1.json`: open it with `?readerMirror=<folder>/`. None of these checks runs in CI.

@@ -34,6 +34,9 @@ class StandInWorker {
   static made = [];
   static posted = [];
   static capabilities = null;
+  // A test sets this to step in on the next message; where it returns true the stand-in answers
+  // nothing.
+  static onPost = null;
   constructor(url, options) {
     this.url = String(url);
     this.options = options;
@@ -49,12 +52,18 @@ class StandInWorker {
   }
   postMessage(message) {
     StandInWorker.posted.push(message);
+    if (StandInWorker.onPost?.(this, message)) return;
     queueMicrotask(() => this.answer(message));
   }
+  // What a real worker's `message` and `error` events hand the page.
+  deliver(data) {
+    for (const fn of this.listeners.message) fn({ data });
+  }
+  raiseError(message) {
+    for (const fn of this.listeners.error) fn({ message });
+  }
   answer({ action, id, payload }) {
-    const send = (data) => {
-      for (const fn of this.listeners.message) fn({ data: { id, ...data } });
-    };
+    const send = (data) => this.deliver({ id, ...data });
     if (action === 'load_model') {
       if (payload.expectedSha256 !== ARTIFACT_SHA) {
         send({ action: 'operation_error', error: 'refusing to load' });
@@ -66,6 +75,8 @@ class StandInWorker {
     if (action === 'generate') {
       const last = payload.messages.at(-1).content;
       const asked = last.endsWith('?');
+      // Two partial texts, as a reply streams; the runtime reports the finished reply once.
+      send({ action: 'stream_token', fullText: asked ? ' Your job' : '' });
       send({ action: 'stream_token', fullText: asked ? ' Your job is azure orchard.' : '' });
       send({
         action: 'generate_complete',
@@ -116,13 +127,16 @@ function zeroBody(size) {
   );
 }
 
-// Installs the browser globals the runtime reads, and puts back what was there.
-async function withBrowser({ mirror = MIRROR, tokenizerText = TOKENIZER_TEXT, artifactBytes = ARTIFACT_BYTES, listedTokenizer = true }, run) {
+// Installs the browser globals the runtime reads, and puts back what was there. `location` is the
+// page's own address where a test needs one; Node has none, so every mirror is then judged by
+// loopback alone.
+async function withBrowser({ mirror = MIRROR, tokenizerText = TOKENIZER_TEXT, artifactBytes = ARTIFACT_BYTES, listedTokenizer = true, location = null }, run) {
   const saved = {
     fetch: globalThis.fetch,
     Worker: globalThis.Worker,
     mirror: globalThis.__UOR_READER_MIRROR__,
     crypto: Object.getOwnPropertyDescriptor(globalThis, 'crypto'),
+    location: Object.getOwnPropertyDescriptor(globalThis, 'location'),
   };
   const fetched = [];
   const realSubtle = globalThis.crypto.subtle;
@@ -150,11 +164,20 @@ async function withBrowser({ mirror = MIRROR, tokenizerText = TOKENIZER_TEXT, ar
       },
     });
   }
+  if (location) Object.defineProperty(globalThis, 'location', { configurable: true, writable: true, value: location });
   StandInWorker.capabilities = goodCapabilities();
+  StandInWorker.onPost = null;
+  // Every test starts with no reader loaded, whatever ran before it: a Qwen3 load, refused here
+  // for want of consent, lets the reader go.
+  await uorR4.ensureModelLoaded('uor-r4:qwen3-0.6b', { allowOffOriginHydration: false }).catch(() => {});
+  fetched.length = 0;
   StandInWorker.posted.length = 0;
   try {
     return await run({ fetched });
   } finally {
+    StandInWorker.onPost = null;
+    if (saved.location) Object.defineProperty(globalThis, 'location', saved.location);
+    else delete globalThis.location;
     globalThis.fetch = saved.fetch;
     if (saved.Worker === undefined) delete globalThis.Worker;
     else globalThis.Worker = saved.Worker;
@@ -200,6 +223,18 @@ test('the catalog lists the reader only where a same-origin or loopback mirror s
     // The two Qwen3 entries are still there and still first.
     assert.deepEqual(catalog.models.slice(0, 2).map((m) => m.apiName), ['uor-r4:qwen3-0.6b', 'uor-r4:qwen3-1.7b']);
   });
+  // A page on a public origin: a mirror on the page's own origin is listed, by name or by a path
+  // relative to the page, and a mirror on any other public origin is not.
+  const page = { origin: 'https://studio.example', href: 'https://studio.example/studio/index.html', search: '' };
+  await withBrowser({ mirror: 'https://studio.example/reader/', location: page }, async () => {
+    assert.ok((await ids()).includes(READER), 'not listed from a mirror on the page\'s own origin');
+  });
+  await withBrowser({ mirror: 'reader-files/', location: page }, async () => {
+    assert.ok((await ids()).includes(READER), 'not listed from a mirror named relative to the page');
+  });
+  await withBrowser({ mirror: 'https://other.example/reader/', location: page }, async () => {
+    assert.ok(!(await ids()).includes(READER), 'listed from a public origin that is not the page\'s');
+  });
 });
 
 test('asked for with no source, the reader refuses by name and no other model is loaded', async () => {
@@ -231,19 +266,96 @@ test('an artifact of the wrong length is refused before it reaches the engine', 
   });
 });
 
-test('an engine that reports another reader, parent or tokenizer is refused', async () => {
+test('an engine that reports another reader, parent or tokenizer, or an unverified artifact, is refused and its worker stopped', async () => {
   for (const change of [
     (caps) => { caps.question_reader.sha256 = PARENT_SHA; },
     (caps) => { caps.parent_sha256 = READER_SHA; },
     (caps) => { caps.can_reply = false; },
+    // The worker's own verdict on the artifact hash is the only one the page has.
+    (caps) => { caps.sha256_verified = false; },
     (caps) => { caps.tokenizer_label = 'byte-mod stand-in, bound to stack sha256 04652a3de8e9… (vocab 4096)'; },
+    // The right words in another order are not the bound tokenizer's label.
+    (caps) => { caps.tokenizer_label = 'byte-bpe stack-bound tokenizer (vocab 4096, stack sha256 04652a3de8e9…)'; },
   ]) {
     await withBrowser({}, async () => {
       change(StandInWorker.capabilities);
       await assert.rejects(() => uorR4.ensureModelLoaded(READER), /not the listed reader, parent and tokenizer/);
       assert.equal(uorR4.getStatus().loadedModelId, null);
+      // The refused worker holds the artifact's 122 MB; it is not left running.
+      assert.equal(StandInWorker.made.at(-1).terminated, true, 'the refused worker was left running');
     });
   }
+});
+
+test('a reader worker that raises an error is stopped and the next request starts a fresh one', async () => {
+  await withBrowser({}, async ({ fetched }) => {
+    await uorR4.ensureModelLoaded(READER);
+    const first = StandInWorker.made.at(-1);
+    // The worker dies on the next message instead of answering it.
+    StandInWorker.onPost = (worker) => {
+      StandInWorker.onPost = null;
+      queueMicrotask(() => worker.raiseError('out of memory'));
+      return true;
+    };
+    await assert.rejects(() => uorR4.generate({ modelId: READER, prompt: 'What is my current job?', messages: [] }), /out of memory/);
+    assert.equal(first.terminated, true, 'the dead worker was kept');
+    assert.equal(uorR4.getStatus().loadedModelId, null, 'the reader is still reported as loaded');
+
+    // The next request is not handed to the dead worker: a fresh one reads the artifact again.
+    fetched.length = 0;
+    const reply = await uorR4.generate({ modelId: READER, prompt: 'What is my current job?', messages: [] });
+    assert.equal(reply.fullText, ' Your job is azure orchard.');
+    const second = StandInWorker.made.at(-1);
+    assert.notEqual(second, first);
+    assert.equal(second.terminated, false);
+    assert.deepEqual(fetched.filter((url) => url.startsWith(MIRROR)), [`${MIRROR}tokenizer-seed-1.json`, `${MIRROR}m2-question-reader.d11`]);
+  });
+});
+
+test('a late message from a stopped reader worker settles nothing', async () => {
+  await withBrowser({}, async () => {
+    await uorR4.ensureModelLoaded(READER);
+    const first = StandInWorker.made.at(-1);
+    await uorR4.ensureModelLoaded('uor-r4:qwen3-0.6b', { allowOffOriginHydration: false }).catch(() => {});
+    assert.equal(first.terminated, true);
+    // The stopped worker is owed nothing: its message is dropped without an error.
+    assert.doesNotThrow(() => first.deliver({ id: 'reader-0', action: 'generate_complete' }));
+
+    await uorR4.ensureModelLoaded(READER);
+    const second = StandInWorker.made.at(-1);
+    assert.notEqual(second, first);
+    // The fresh worker owes one reply; the stopped worker's message under the same id is not it.
+    let held = null;
+    StandInWorker.onPost = (worker, message) => {
+      if (message.action !== 'generate') return false;
+      StandInWorker.onPost = null;
+      held = { worker, message };
+      return true;
+    };
+    const reply = uorR4.generate({ modelId: READER, prompt: 'What is my current job?', messages: [] });
+    for (let turn = 0; turn < 100 && !held; turn += 1) await new Promise((next) => setImmediate(next));
+    assert.ok(held, 'the request never reached the worker');
+    assert.equal(held.worker, second);
+    first.deliver({ id: held.message.id, action: 'generate_complete', fullText: ' stale', tokenIds: [9], promptTokenIds: [1], tokenCount: 1, durationSec: 0.001, tps: 1000, stoppedBy: 'length', formHeld: true, fallbackText: null, questionReaderSha256: READER_SHA, artifactSha256: ARTIFACT_SHA });
+    second.answer(held.message);
+    assert.equal((await reply).fullText, ' Your job is azure orchard.');
+  });
+});
+
+test('a reader load cancelled while the worker was loading is not kept', async () => {
+  await withBrowser({}, async () => {
+    const cancel = new AbortController();
+    // The worker cannot be interrupted: it still answers the load it was sent.
+    StandInWorker.onPost = (worker, message) => {
+      if (message.action !== 'load_model') return false;
+      StandInWorker.onPost = null;
+      cancel.abort();
+      return false;
+    };
+    await assert.rejects(() => uorR4.ensureModelLoaded(READER, { signal: cancel.signal }), { name: 'AbortError' });
+    assert.equal(uorR4.getStatus().loadedModelId, null);
+    assert.equal(StandInWorker.made.at(-1).terminated, true, 'the cancelled load left its worker running');
+  });
 });
 
 test('the reader loads from the mirror and answers through its own worker', async () => {
