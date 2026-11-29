@@ -20,7 +20,10 @@ const WIDTH: usize = HIER_FINE;
 const SWEEPS: usize = 256;
 const MARGIN: i32 = 8;
 const STEP_WORDS: usize = 14;
-const HEADER: usize = 64;
+// UORBFY04 v1: magic, version plus six config u32s, loss/band header,
+// loss parameter, step and seed.
+const HEADER: usize = 8 + 7 * 4 + 4 + 4 + 8 + 8;
+const FITTER_REVISION: &str = "wire-audit-v2";
 
 #[derive(Deserialize)]
 struct Feature {
@@ -232,6 +235,12 @@ fn validate_saved(before: &[u8], after: &[u8], coarse: &[i16], fine: &[i16]) -> 
     let coarse_start = fine_start + 2 * HIER_VOCAB * DIM;
     let coarse_end = coarse_start + 2 * HIER_COARSE * DIM;
     ensure(
+        before.len() >= coarse_end + 8
+            && coarse.len() == HIER_COARSE * DIM
+            && fine.len() == HIER_VOCAB * DIM,
+        "checkpoint length or output field shape is invalid",
+    )?;
+    ensure(
         before[..fine_start] == after[..fine_start]
             && before[coarse_end..before.len() - 8] == after[coarse_end..after.len() - 8],
         "serialized words outside allowed fields changed",
@@ -286,6 +295,10 @@ fn write_deltas(
 #[cfg(feature = "cuda")]
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 1 && args[0] == "--version" {
+        println!("v4-native-answer-fit {FITTER_REVISION}");
+        return Ok(());
+    }
     if args.len() == 1 && args[0] == "--planted" {
         return device::planted();
     }
@@ -370,7 +383,7 @@ fn main() -> Result<()> {
     )?;
     fs::rename(temporary, output.join("checkpoint.bin"))?;
     let summary = json!({
-        "input_sha256": sha(&before), "output_sha256": sha(&after),
+        "fitter_revision": FITTER_REVISION, "input_sha256": sha(&before), "output_sha256": sha(&after),
         "capture_sha256": sha(&fs::read(capture)?), "labels_sha256": sha(&fs::read(label_path)?),
         "backend": result.backend, "cubin_sha256": result.cubin_sha256,
         "dimension": DIM, "sweeps": SWEEPS, "positions": labels.len(), "margin_q15": MARGIN,
@@ -411,5 +424,75 @@ mod tests {
             3,
         );
         assert_eq!((result.rival_row, result.rank, result.ties), (65, 1, 2));
+    }
+
+    #[test]
+    fn native_wire_audit_accepts_distinct_head_edits_and_rejects_adjacent_fields() {
+        use uor_r4_native_vector::butterfly_rotor::LossKind;
+        use uor_r4_native_vector::butterfly_rotor_v4::{ButterflyV4Config, CARRY_BAND_OCTAVE};
+
+        let mut model = ButterflyV4Model::new(ButterflyV4Config {
+            vocab: HIER_VOCAB,
+            dim: DIM,
+            layers: 1,
+            reglu_branches: 1,
+            pkm_heads: 1,
+            pkm_sub_keys: 2,
+            loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 1 },
+            seed: 4406,
+        })
+        .unwrap();
+        model.carry_band_code = CARRY_BAND_OCTAVE;
+        let before = model.to_bytes();
+        let fine_end = model.readout_emb.len() - 1;
+        let coarse_end = model.coarse_centroids.len() - 1;
+        model.readout_emb[0] = -17019;
+        model.readout_emb[fine_end] = 21941;
+        model.coarse_centroids[0] = 739;
+        model.coarse_centroids[coarse_end] = -30157;
+        let after = model.to_bytes();
+        validate_saved(&before, &after, &model.coarse_centroids, &model.readout_emb).unwrap();
+
+        let fine_start = 60 + 2 * HIER_VOCAB + 2 * HIER_VOCAB * DIM;
+        let coarse_start = fine_start + 2 * HIER_VOCAB * DIM;
+        assert_eq!(
+            &after[fine_start..fine_start + 2],
+            &(-17019i16).to_le_bytes()
+        );
+        assert_eq!(
+            &after[coarse_start..coarse_start + 2],
+            &739i16.to_le_bytes()
+        );
+
+        let last_embedding = model.embeddings.len() - 1;
+        let old_embedding = model.embeddings[last_embedding];
+        model.embeddings[last_embedding] = if old_embedding == 1 { 0 } else { 1 };
+        let leaked = model.to_bytes();
+        assert_eq!(
+            validate_saved(
+                &before,
+                &leaked,
+                &model.coarse_centroids,
+                &model.readout_emb
+            )
+            .unwrap_err()
+            .to_string(),
+            "serialized words outside allowed fields changed"
+        );
+        model.embeddings[last_embedding] = old_embedding;
+
+        model.final_norm_q12[0] = if model.final_norm_q12[0] == 1 { 0 } else { 1 };
+        let leaked = model.to_bytes();
+        assert_eq!(
+            validate_saved(
+                &before,
+                &leaked,
+                &model.coarse_centroids,
+                &model.readout_emb
+            )
+            .unwrap_err()
+            .to_string(),
+            "serialized words outside allowed fields changed"
+        );
     }
 }
