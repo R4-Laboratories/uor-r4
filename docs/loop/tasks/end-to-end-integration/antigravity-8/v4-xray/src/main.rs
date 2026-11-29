@@ -1389,9 +1389,185 @@ fn run_xray(args: &[String]) -> Res<()> {
     Ok(())
 }
 
+/// Per-layer squared distance between two carry states, in per-mille of the sum of their squared
+/// norms: `0` = identical, `1000` = uncorrelated, `2000` = opposite.
+fn carry_divergence_pm(a: &[Vec<i32>], b: &[Vec<i32>]) -> Vec<u64> {
+    a.iter()
+        .zip(b)
+        .map(|(la, lb)| {
+            let mut num = 0u128;
+            let mut den = 0u128;
+            for (&x, &y) in la.iter().zip(lb) {
+                let (x, y) = (i128::from(x), i128::from(y));
+                num += ((x - y) * (x - y)) as u128;
+                den += (x * x + y * y) as u128;
+            }
+            (num * 1000).checked_div(den).map_or(0, |v| v as u64)
+        })
+        .collect()
+}
+
+/// Answer-token counts at which the memory-horizon rows are reported.
+const HORIZON_STEPS: [usize; 13] = [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64];
+
+fn target_bits_q12(
+    prep: &ButterflyV4Prepared,
+    s: &ButterflyV4FastSession,
+    tgt: u16,
+) -> Res<u128> {
+    let mass = prep
+        .target_q48_mass(s.last_hidden_coarse_q15(), s.last_hidden_fine_q15(), tgt)
+        .map_err(|e| e.to_string())?;
+    Ok(u128::from(bits_q12(mass).map_err(|e| format!("{e:?}"))?))
+}
+
+/// Memory horizon: how long does the carry remember which prompt it read?
+///
+/// Two sessions read two different DEV-tune prompts (the record's own, and the prompt of record
+/// `index + n/2`), then both read the SAME gold answer tokens. After `k` shared tokens the report
+/// gives the per-layer distance between the two carries and how far apart the two sessions score
+/// the next gold token. A carry that keeps the prompt stays apart; one that forgets it converges.
+fn run_horizon(args: &[String]) -> Res<()> {
+    let ckpt_path = PathBuf::from(opt_flag(args, "--ckpt").ok_or("missing --ckpt")?);
+    let eval_dir = PathBuf::from(opt_flag(args, "--eval-dir").ok_or("missing --eval-dir")?);
+    let out_path = PathBuf::from(opt_flag(args, "--out").ok_or("missing --out")?);
+    let split = opt_flag(args, "--split").unwrap_or("dev-tune");
+
+    verify_split_allowed(split)?;
+    let raw = fs::read(&ckpt_path).map_err(|e| format!("read ckpt: {e}"))?;
+    let sha = sha256_hex(&raw);
+    let model = ButterflyV4Model::from_bytes(&raw).map_err(|e| e.to_string())?;
+    let (recs, _id_bytes) = load_devtune_records(&eval_dir, split, 256)?;
+    if recs.len() != 256 {
+        return Err(format!("expected 256 dev-tune records, got {}", recs.len()));
+    }
+    let prep = ButterflyV4Prepared::from_model(&model).map_err(|e| e.to_string())?;
+    let n = recs.len();
+    let n_layers = model.cfg.layers;
+    let max_k = HORIZON_STEPS[HORIZON_STEPS.len() - 1];
+
+    let mut div_sum = vec![vec![0u64; n_layers]; max_k + 1];
+    let mut cnt = vec![0u64; max_k + 1];
+    let mut bits_true = vec![0u128; max_k + 1];
+    let mut bits_swap = vec![0u128; max_k + 1];
+    let mut abs_dbits = vec![0u128; max_k + 1];
+    let mut prompt_lens: Vec<usize> = Vec::new();
+
+    for (idx, rec) in recs.iter().enumerate() {
+        let Some((ans_s, raw_ans_e)) = first_ans_span(&rec.mask) else {
+            continue;
+        };
+        let ans_e = raw_ans_e.min(ans_s + 256).min(rec.tokens.len());
+        let donor = &recs[(idx + n / 2) % n];
+        let donor_first = donor.mask.iter().position(|&mv| mv != 0).unwrap_or(donor.tokens.len());
+        if donor_first == 0 || ans_e <= ans_s {
+            continue;
+        }
+        let mut s_true = prep.new_session();
+        let mut s_swap = prep.new_session();
+        for &tok in &rec.tokens[..ans_s] {
+            let _ = prep.step_greedy(tok, &mut s_true).map_err(|e| e.to_string())?;
+        }
+        for &tok in &donor.tokens[..donor_first] {
+            let _ = prep.step_greedy(tok, &mut s_swap).map_err(|e| e.to_string())?;
+        }
+        prompt_lens.push(ans_s);
+        for k in 0..=max_k {
+            let pos = ans_s + k;
+            if pos >= ans_e {
+                break;
+            }
+            let tgt = rec.tokens[pos];
+            for (acc, v) in div_sum[k].iter_mut().zip(carry_divergence_pm(&s_true.carry, &s_swap.carry)) {
+                *acc += v;
+            }
+            let bt = target_bits_q12(&prep, &s_true, tgt)?;
+            let bs = target_bits_q12(&prep, &s_swap, tgt)?;
+            bits_true[k] += bt;
+            bits_swap[k] += bs;
+            abs_dbits[k] += bt.abs_diff(bs);
+            cnt[k] += 1;
+            if tgt == EOS_ID {
+                break;
+            }
+            let _ = prep.step_greedy(tgt, &mut s_true).map_err(|e| e.to_string())?;
+            let _ = prep.step_greedy(tgt, &mut s_swap).map_err(|e| e.to_string())?;
+        }
+    }
+
+    prompt_lens.sort_unstable();
+    let milli = |sum: u128, c: u64| -> u64 {
+        ((sum * 1000) / (u128::from(c.max(1)) * u128::from(LOG2_SCALE))) as u64
+    };
+    let mut rows = Vec::new();
+    for &k in &HORIZON_STEPS {
+        if cnt[k] == 0 {
+            continue;
+        }
+        let per_layer: Vec<u64> = div_sum[k].iter().map(|&v| v / cnt[k]).collect();
+        eprintln!(
+            "  [horizon k={k:>2}] records={} carry_divergence_pm={per_layer:?} |dbits|={}m",
+            cnt[k],
+            milli(abs_dbits[k], cnt[k]),
+        );
+        rows.push(json!({
+            "shared_answer_tokens": k,
+            "records": cnt[k],
+            "carry_divergence_pm_per_layer": per_layer,
+            "mean_next_token_millibits_true_prompt": milli(bits_true[k], cnt[k]),
+            "mean_next_token_millibits_swapped_prompt": milli(bits_swap[k], cnt[k]),
+            "mean_abs_delta_millibits": milli(abs_dbits[k], cnt[k]),
+        }));
+    }
+
+    let report = json!({
+        "schema": "uor-r4.gate1-v4-xray-horizon/1",
+        "artifact_bytes": raw.len(),
+        "artifact_sha256": sha,
+        "split": split,
+        "definitions": {
+            "design": "two fast-path sessions read two different DEV-tune prompts (the record's own, and that of record index + n/2), then both read the same gold answer tokens of the record's first answer span",
+            "shared_answer_tokens": "k gold answer tokens read by both sessions after their different prompts; the row describes the state that predicts answer token k",
+            "carry_divergence_pm_per_layer": "mean over records of the squared distance between the two S3 carries divided by the sum of their squared norms, per mille: 0 identical, 1000 uncorrelated, 2000 opposite",
+            "mean_abs_delta_millibits": "mean over records of the absolute difference, in thousandths of a bit, between the two sessions' cost of the same next gold token",
+            "records": "records whose first answer span has more than k tokens before its end-of-answer token; it falls as k grows, so rows at large k describe longer answers only",
+        },
+        "records_used": prompt_lens.len(),
+        "true_prompt_tokens_min": prompt_lens.first().copied().unwrap_or(0),
+        "true_prompt_tokens_median": prompt_lens.get(prompt_lens.len() / 2).copied().unwrap_or(0),
+        "true_prompt_tokens_max": prompt_lens.last().copied().unwrap_or(0),
+        "rows": rows,
+    });
+    if let Some(parent) = out_path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(&out_path, serde_json::to_string_pretty(&report).unwrap()).map_err(|e| e.to_string())?;
+    println!("v4-xray horizon DONE: {} -> {}", &sha[..12], out_path.display());
+    Ok(())
+}
+
 fn main() -> Res<()> {
     let args: Vec<String> = env::args().collect();
+    if args.get(1).map(String::as_str) == Some("horizon") {
+        return run_horizon(&args[2..]);
+    }
     run_xray(&args[1..])
+}
+
+#[cfg(test)]
+mod horizon_tests {
+    use super::*;
+
+    #[test]
+    fn carry_divergence_is_zero_identical_1000_disjoint_2000_opposite() {
+        let a = vec![vec![300, -400, 0, 0], vec![0, 0, 0, 0]];
+        let same = a.clone();
+        let disjoint = vec![vec![0, 0, 500, 0], vec![0, 0, 0, 0]];
+        let opposite = vec![vec![-300, 400, 0, 0], vec![0, 0, 0, 0]];
+        assert_eq!(carry_divergence_pm(&a, &same), vec![0, 0]);
+        assert_eq!(carry_divergence_pm(&a, &disjoint), vec![1000, 0]);
+        assert_eq!(carry_divergence_pm(&a, &opposite), vec![2000, 0]);
+    }
 }
 
 #[cfg(test)]
