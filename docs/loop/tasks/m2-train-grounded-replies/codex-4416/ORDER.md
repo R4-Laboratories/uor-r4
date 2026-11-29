@@ -1,6 +1,6 @@
 # [codex] Learn a source address from an ordinary user's question before the first answer token
 
-[codex] References #73 and #26. Base e0bc76de6cd267dc62405b1e271ebe7e354bb0be. The preceding [eight-arm ordinary test](../../written-state-count-model/codex-4415/REPORT.md) produced zero exact replies. Its [natural TRAIN census](../../written-state-count-model/codex-4415/coverage/RESULT.md) found zero exact predecessor matches at 174 openings. The historical [full-field native fit](../../written-state-count-model/codex-4341/REPORT.md) won no complete two-answer development pairs. Selection from the entire user turn must depend on which question was asked.
+Lab: codex. Item: [train the native student for grounded replies](../../../../roadmap/items/m2-train-grounded-replies.md), #73. References #26. Base e0bc76de6cd267dc62405b1e271ebe7e354bb0be. The preceding [eight-arm ordinary test](../../written-state-count-model/codex-4415/REPORT.md) produced zero exact replies. Its [natural TRAIN census](../../written-state-count-model/codex-4415/coverage/RESULT.md) found zero exact predecessor matches at 174 openings. The historical [full-field native fit](../../written-state-count-model/codex-4341/REPORT.md) won no complete two-answer development pairs. Selection from the entire user turn must depend on which question was asked.
 
 ## Decision
 
