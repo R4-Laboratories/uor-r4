@@ -363,8 +363,10 @@ pub fn wasm_discrete_info(handle: u32) -> Result<String, String> {
 ///
 /// `form_held` is the reader's own second return value
 /// (`Asked::reply`): whether it read a question form in the prompt. With no
-/// form held the ids are its ladder's continuation, not an answer; a chat
-/// page uses the flag to tell a told turn from an asked one.
+/// form held the ids are its ladder's continuation, not an answer, and a chat
+/// page uses the flag to leave that continuation out. The flag does not tell a
+/// statement from a question: the reader holds a form after a second told
+/// turn too.
 #[cfg(feature = "reader-serving")]
 #[inline(never)]
 pub fn wasm_discrete_reply(handle: u32, ids: &[u32], limit: u32) -> Result<String, String> {
