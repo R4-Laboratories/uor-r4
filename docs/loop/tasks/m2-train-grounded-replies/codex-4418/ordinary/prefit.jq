@@ -14,7 +14,7 @@ def validroute($row;$r):
 | group_by([.id,.seed])|map(
   require((map(.arm)|sort)==["exposed","masked"] and (.[0].seed|IN(441600,441601));"missing arm")
   | .[0].id as $id | .[0].seed as $seed | $opening[$id] as $input
-  | map(.ordinary) as $o | $o[0].p4_source_writer.route as $r | $stock[$id].ordinary as $ref
+  | sort_by(.arm) | map(.ordinary) as $o | $o[0].p4_source_writer.route as $r | $stock[$id].ordinary as $ref
   | require(all($o[];.prompt_ids==$input.prefix_ids and .generated_ids==$ref.generated_ids and .stop==$ref.stop
       and .p4_source_writer.route==$r and .p4_source_writer.bytes==66160 and [.p4_steps[].token]==.generated_ids)
       and ($o[0].p4_source_writer.mode=="exposed" and $o[1].p4_source_writer.mode=="masked")
