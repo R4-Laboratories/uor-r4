@@ -52,16 +52,27 @@ while IFS= read -r row; do
 done < "$blind"
 for arm in frozen zero aligned-441600 exchanged-441600 aligned-441601 exchanged-441601; do
   mkdir "$out/$arm"
-  awk '/^MemAvailable:/ {found=1; if ($2<12582912) exit 1} END {if (!found) exit 1}' /proc/meminfo
   mapfile -t ids < <(jq -r '.id' "$blind")
-  for ((i=0; i<${#ids[@]}; i+=2)); do
+  i=0
+  while ((i < ${#ids[@]})); do
+    available=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+    [[ $available =~ ^[0-9]+$ ]]
+    if ((available < 6291456)); then
+      sleep 10
+      continue
+    fi
     call_client "$arm" "${ids[i]}" &
     first=$!
-    call_client "$arm" "${ids[i+1]}" &
-    second=$!
+    i=$((i+1))
+    second=
+    if ((available >= 12582912 && i < ${#ids[@]})); then
+      call_client "$arm" "${ids[i]}" &
+      second=$!
+      i=$((i+1))
+    fi
     rc=0
     wait "$first" || rc=1
-    wait "$second" || rc=1
+    if [[ -n $second ]]; then wait "$second" || rc=1; fi
     [[ $rc == 0 ]] || exit 1
   done
 done
