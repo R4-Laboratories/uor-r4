@@ -40,3 +40,5 @@ zstd -dc portable.tar.zst | tar -xf - -C "$restore"
 ```
 
 [codex] Run the registered [comparison](count-comparison/README.md) under Wick custody with the sealed native and count grade hashes to reconstruct joint reply and first-error results. The restored private native grade and the retained raw count grade are required for the row-level join. The portable count summary alone establishes the three ordinary totals.
+
+[codex] The final full-run verification covered 1,644 member entries. The private full-run member list digest is `a67591e61ff57949880b93d7f73767f1e0fc41529e3a624dfd1263e92954f064`. The grade and comparator pin the native and count inputs separately. The public [paired comparison](evidence/native-count-train.json) has SHA-256 `9673bd81fa59eab38fc7ab35ae8ea4b6be1a525faa3cf8b9454f6680fe6cfad1`. The [retained-depth readback](evidence/count-retained-depth.json) has SHA-256 `0ed9da8cf684dc84f11797d4ce45ad2b7a554752f9c1fefc2ad36826eb108962`. Its source and planted controls are in `count-comparison/` and Wick directory `codex-4411-count-depth-read.Kee04QbJ`.
