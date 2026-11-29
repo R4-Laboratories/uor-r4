@@ -43,6 +43,28 @@ impl CudaV4ButterflyEngine {
         reset_on_bos: bool,
         eos_shift: u32,
     ) -> Result<((u128, u64), PairWork), String> {
+        self.accumulate_paired(
+            tokens,
+            mask,
+            lengths,
+            stride,
+            reset_on_bos,
+            eos_shift,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn accumulate_paired(
+        &mut self,
+        tokens: &[u16],
+        mask: &[u8],
+        lengths: &[u32],
+        stride: usize,
+        reset_on_bos: bool,
+        eos_shift: u32,
+        verify_stage_isolation: bool,
+    ) -> Result<((u128, u64), PairWork), String> {
         let stride_u32 = u32::try_from(stride).map_err(error)?;
         check(
             lengths.len() == 2
@@ -103,15 +125,22 @@ impl CudaV4ButterflyEngine {
             shared_mem_bytes: 0,
         };
         let shadow_state_bytes = (shadow_carry.len() + shadow_shift.len()) * size_of::<i32>();
+        let before_stage = if verify_stage_isolation {
+            Some((self.download_carry_and_shift()?, self.download_grads()?))
+        } else {
+            None
+        };
         let timing = Some(CUevent_flags::CU_EVENT_DEFAULT);
         let staged_start = stream.record_event(timing).map_err(error)?;
         let staged_end = self.ctx.new_event(timing).map_err(error)?;
         // Stream ordering makes the staged gaps visible to both backward
         // blocks. The stage runs from cloned state with the same weights.
-        for (phase, carry, shift) in [
-            (1u32, &mut shadow_carry, &mut shadow_shift),
-            (2u32, &mut self.d_carry_state, &mut self.d_shift_state),
-        ] {
+        for phase in [1u32, 2] {
+            let (carry, shift) = if phase == 1 {
+                (&mut shadow_carry, &mut shadow_shift)
+            } else {
+                (&mut self.d_carry_state, &mut self.d_shift_state)
+            };
             let mut launch = stream.launch_builder(&self.fn_fwd_bwd);
             launch
                 .arg(&self.d_weights)
@@ -148,6 +177,13 @@ impl CudaV4ButterflyEngine {
             unsafe { launch.launch(cfg) }.map_err(error)?;
             if phase == 1 {
                 staged_end.record(stream).map_err(error)?;
+                if let Some((state, grads)) = &before_stage {
+                    check(
+                        &self.download_carry_and_shift()? == state
+                            && &self.download_grads()? == grads,
+                        "staging changed live carry, shift or gradients before backward",
+                    )?;
+                }
             }
         }
         let gaps = stream.clone_dtoh(&d_gaps).map_err(error)?;
@@ -388,6 +424,23 @@ fn check_contrast_cases(engine: &CudaV4ButterflyEngine) -> Result<Vec<Value>, St
             ],
             [113, 226],
         ),
+        (
+            "third_at_margin",
+            [2, 3 * H + 7, 4 * H + 9, BOS_SLOT, 0],
+            [-100, 50],
+            [[(3, -16384), (4, 16384), (0, 0)], [(0, 0); 3]],
+            [178, 0],
+        ),
+        (
+            "partner_at_margin",
+            [2, 3 * H + 7, 4 * H + 9, BOS_SLOT, 0],
+            [256, 301],
+            [
+                [(3, -16384), (5, 16384), (0, 0)],
+                [(4, -32768), (5, 32768), (0, 0)],
+            ],
+            [113, 226],
+        ),
     ];
     let mut scores = vec![0i32; cases.len() * 2 * H];
     let mut specs = Vec::with_capacity(cases.len() * 5);
@@ -406,7 +459,9 @@ fn check_contrast_cases(engine: &CudaV4ButterflyEngine) -> Result<Vec<Value>, St
                 (0 | 1, _) => 20,
                 (2, 0) => -6,
                 (2, 1) => -5,
-                (4, _) => -30,
+                (4 | 6, _) => -30,
+                (5, 0) => -256,
+                (5, 1) => -257,
                 _ => 0,
             };
             lane_scores[5] = third;
@@ -994,6 +1049,52 @@ fn check_same_cell_staging(mut model: ButterflyV4Model) -> Result<Value, String>
     }))
 }
 
+fn check_warm_stage_isolation(engine: &mut CudaV4ButterflyEngine) -> Result<Value, String> {
+    let tokens = [
+        DIRTY,
+        PRIOR[0][0],
+        PRIOR[0][1],
+        INPUTS[0],
+        TARGETS[0],
+        DIRTY,
+        PRIOR[1][0],
+        PRIOR[1][1],
+        INPUTS[1],
+        TARGETS[1],
+    ];
+    let lengths = [5u32; 2];
+    let warm_mask = [0; 10];
+    let opening_mask = [0, 0, 0, 0, 2, 0, 0, 0, 0, 2];
+    engine.zero_grads()?;
+    engine.reset_stream_states()?;
+    engine.accumulate_batch(&tokens, &warm_mask, &lengths, 5, false, 0)?;
+    // Seed nonzero gradients as well, so staging cannot silently clear them.
+    engine.accumulate_batch(&tokens, &opening_mask, &lengths, 5, false, 0)?;
+    let warm = engine.download_carry_and_shift()?;
+    check(
+        warm.0.iter().any(|&v| v != 0) && warm.1.iter().any(|&v| v != 0),
+        "stage isolation fixture requires nonzero carry and shift",
+    )?;
+    check(
+        engine.download_grads()?.iter().any(|&v| v != 0),
+        "stage isolation fixture requires nonzero accumulated gradients",
+    )?;
+    let ((_, support), work) =
+        engine.accumulate_paired(&tokens, &opening_mask, &lengths, 5, false, 0, true)?;
+    check(
+        support == 2,
+        "stage isolation fixture did not backpropagate both tails",
+    )?;
+    Ok(json!({
+        "carry_unchanged_immediately_after_staging": true,
+        "shift_unchanged_immediately_after_staging": true,
+        "gradients_unchanged_immediately_after_staging": true,
+        "nonzero_starting_carry_shift_and_gradients": true,
+        "reset_on_bos": false,
+        "paired_work": work
+    }))
+}
+
 pub fn finite() -> Result<Value, String> {
     let model = planted_model()?;
     let adam = ButterflyV4AdamState::zeros(model.cfg);
@@ -1001,10 +1102,12 @@ pub fn finite() -> Result<Value, String> {
     let cases = check_head_cases(&engine)?;
     let contrast = check_contrast_cases(&engine)?;
     let same_cell = check_same_cell_staging(model.clone())?;
+    let stage_isolation = check_warm_stage_isolation(&mut engine)?;
     let update = check_full_update(&mut engine, model)?;
     Ok(
         json!({"schema": "uor-r4.4391-physical-finite/1", "margin_q15": MARGIN,
         "gain_q15": GAIN, "head_cases": cases, "contrast_head_cases": contrast,
-        "same_cell_staging": same_cell, "optimizer_and_replay": update}),
+        "same_cell_staging": same_cell, "warm_stage_isolation": stage_isolation,
+        "optimizer_and_replay": update}),
     )
 }
