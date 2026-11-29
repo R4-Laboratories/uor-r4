@@ -16,7 +16,7 @@ def assemble:
                "literal passage and question split failed")
      | {id:$ref.id, article:$ref.pair_id, edition:$ref.edition, slot:$ref.question_slot,
         target:$ref.target_ids, question:$parts.question, passage:$parts.passage, full:$text,
-        constant:"same input"}]
+        constant:"same input", passage_with_supplied_prefix:[$parts.passage,$ref.target_ids[:4]]}]
   | require((map([.article,.edition,.slot])|unique|length) == 12
             and (group_by(.article)|length) == 2
             and all(group_by(.article)[];
@@ -59,5 +59,6 @@ def ceiling($rows; $key):
                       ({}; .[$field]=([$results[]|.[$field]]|max)))};
 
 assemble as $rows
-| {schema:"uor-r4.4414-literal-input-ceilings/1", scope:"input and reference labels only",
-   ceilings:[["constant","question","passage","full"][] as $key|ceiling($rows;$key)]}
+| {schema:"uor-r4.4414-literal-input-ceilings/2", scope:"input and reference labels only",
+   ceilings:[["constant","question","passage","full"][] as $key|ceiling($rows;$key)],
+   conditional_ceiling_ignoring_question:ceiling($rows;"passage_with_supplied_prefix")}

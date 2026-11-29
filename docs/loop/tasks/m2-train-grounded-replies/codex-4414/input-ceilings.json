@@ -1,5 +1,5 @@
 {
-  "schema": "uor-r4.4414-literal-input-ceilings/1",
+  "schema": "uor-r4.4414-literal-input-ceilings/2",
   "scope": "input and reference labels only",
   "ceilings": [
     {
@@ -46,5 +46,16 @@
         "replies": 12
       }
     }
-  ]
+  ],
+  "conditional_ceiling_ignoring_question": {
+    "input": "passage_with_supplied_prefix",
+    "distinct_inputs": 9,
+    "assignments": 8,
+    "separate_maxima": {
+      "articles": 1,
+      "changed_pairs": 3,
+      "preserved_pairs": 3,
+      "replies": 9
+    }
+  }
 }
