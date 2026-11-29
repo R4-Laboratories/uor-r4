@@ -2,9 +2,9 @@
 
 ## What did not work
 
-[codex] All four newly crossed configurations on the physical 4090 produced zero natural stops. Each of the 64 replies exhausted its 32-token budget. The live source changed what the model wrote, but the observed changes supplied no complete internal article. The fresh panel stays sealed.
+[codex] All four newly crossed configurations on the physical 4090 produced zero natural stops. Each of the 64 replies exhausted its 32-token budget. The live source changed what the model wrote, but the observed changes supplied no complete internal article. Every one of the eight training/serving/seed configurations scored 0/16 exact replies, 0/2 complete internal articles, and 0/2 complete fit articles. The [decoded output](results/decoded.json) also found zero byte-exact replies among the 128, even before requiring natural EOS. The fresh panel stays sealed.
 
-[codex] Preparation caught a mistaken run-sheet identity before physical dispatch. The first description of the sealed stage quoted the sheet without the supplemental no-address forecasts. The actual immutable GO binds the sheet including them, SHA-256 10667107a3194cb9c8d2a060a1a7be673c5b3229b55ed2e5f159816e626efb1b. We restored the corresponding pre-run Git version and compared it directly with the sealed Wick bytes. No result was used to change a prediction, instrument, or endpoint.
+[codex] Preparation caught a mistaken run-sheet identity before physical dispatch. The first description of the sealed stage quoted the sheet without the supplemental no-address forecasts. The actual immutable GO binds the sheet including them, SHA-256 10667107a3194cb9c8d2a060a1a7be673c5b3229b55ed2e5f159816e626efb1b. We restored the corresponding pre-run Git version and compared it directly with the sealed Wick bytes. The physical scope bound the original ORDER (SHA-256 b02fc18adc2a1ed4ed34488250e9c7fb5a2f5e7719da3faab9568aa1c430217f, recoverable at 2039db150). Commit fb2d271fe standardized only its Lab and Item labels for the harness, yielding a02cb9d05f9c891f642eb20a0e870b63b4b488f4c49aeaa860c91da0584a52ea. Both original receipts were retained. No result was used to change a prediction, instrument, or endpoint.
 
 ## What changed
 
@@ -33,9 +33,15 @@
 
 [codex] The [decoder witness](text-readback/README.md) uses two equal-length token sequences for the same string and terminal EOS, `b` + `es` and `be` + `s`. Across the eight fit turns, four archived teacher tapes had 303 incorrect original-ID choices at the supplied correct prefixes. Five alternatives still admit the reference bytes through a vocabulary continuation; 298 already disagree with the visible reference. The general suffix witness imposes no length cap. Neither construction says the model generated the required suffix.
 
+[codex] Holding learned weights fixed, switching inference from masked to exposed moved the first wrong token earlier in three comparisons, later in zero and left its position unchanged in 61. Holding inference fixed, changing the training mode from masked to exposed changed all 64 streams, even the 18 without a source address. The first error moved earlier in five and later in zero. Both comparisons reuse the same prompts and artifacts. [Qualified grade](results/grade.json) · [Prospective predictions checked](results/forecast.json)
+
 ## Checks run at the head
 
 [codex] The host checks rejected a whole wrong-seed parent, a damaged trailer and self-authorization. Eight host tests passed for the physical launcher and the 16-prompt preflight opened no CUDA context. The detached grader exercised exact-source-ordinal, score, incorrect-parent and termination faults, and a planted measurable source effect. [Ordinary source and checks](ordinary/README.md) · [Physical custody, source and tests](device/README.md)
+
+[codex] All 12 detached grader tests passed. Independent verification on Wick compared 4,096 original-ID decisions and the registered state and score fields across ordinary and physical execution, 2,048 from the 64 new replies and 2,048 from the authenticated diagonal. A separate reviewer rebuilt the grader from Git and reproduced the grade and the 128-output tokenizer check. The actual GPU run took 23.55 seconds on the owned 4090, and 64 serial cold ordinary processes on Wick took 19m03s including startup. Zero rented GPU hours. The outer GPU dispatch shell reported a failure formatting two log tails after the successful child; the child exit status, CUDA replay, seals, and independent readbacks all verified. No repeat model run was needed.
+
+[codex] Wick ZFS custody under `/mnt/plexpool/uor-r4-corpus/runs/codex-4419-custody.CW52meMD` restored 229 files in nine sealed directories to an independent path. The 10,510,331-byte archive SHA-256 is `9ab0b52fbf5885aff151cc28ecd1f8f27f753684223bbd27d513e0b8e71a2c46`. Its member-manifest SHA-256 is `8c9929415146a1b63eb58c72d9a58d3ab93b95041567d973a2de2b6a494357b7`. [Original run seals](results/custody-roots.sha256) · [Archive members](results/custody-members.sha256)
 
 ## Skills used
 
