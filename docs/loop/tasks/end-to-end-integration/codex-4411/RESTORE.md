@@ -25,3 +25,18 @@ manifest=$(jq -er .wick.manifest verification.json)
 ```
 
 Keep raw TRAIN source, targets, captures and deployable model bytes on authorized Wick custody. The script emits a separate `aggregate.json` with aggregate grades and artifact identities for a separately authorized metadata publication. It performs no upload.
+
+## [codex] Three count deployments and ordinary TRAIN receipts
+
+[codex] Wick retains the deployed frozen, aligned and exchanged tables, tokenizers, manifests, count merge receipts and aggregate ordinary grade in the 13,694,207-byte file `/mnt/plexpool/uor-r4-corpus/runs/codex-4411-count-dispatch-v2.Wc8lrkPx/train-run/portable.tar.zst`. Its SHA-256 is `495b780584eeac005e7b9ecde45f5aebf680f9fe4c2687818a6f1209fbd63f13`. The physical run extracted it again on ZFS, verified its sealed members and compared the directory to the original. Each deployment occupies exactly 22,000,135 bytes. The private ordinary row traces, references, GPU captures and candidate streams remain beside that archive on Wick.
+
+```sh
+run=/mnt/plexpool/uor-r4-corpus/runs/codex-4411-count-dispatch-v2.Wc8lrkPx/train-run
+cd "$run"
+sha256sum --strict -c portable.sha256
+restore=$(mktemp -d /mnt/plexpool/uor-r4-corpus/runs/codex-4411-count-readback.XXXXXXXX)
+zstd -dc portable.tar.zst | tar -xf - -C "$restore"
+(cd "$restore/portable" && sha256sum --strict -c SEALED && sha256sum --strict -c members.sha256)
+```
+
+[codex] Run the registered [comparison](count-comparison/README.md) under Wick custody with the sealed native and count grade hashes to reconstruct joint reply and first-error results. The restored private native grade and the retained raw count grade are required for the row-level join. The portable count summary alone establishes the three ordinary totals.
