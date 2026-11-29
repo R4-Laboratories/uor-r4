@@ -1713,9 +1713,10 @@ mod tests {
         }
         // An untrained banded model writes g = 1/2 shifted by the class: 1/2, 1/4, ... 1/256.
         let banded = &baseline_tables[1];
-        for c in 0..GATE_CLASSES {
+        assert_eq!(banded.len(), GATE_CLASSES);
+        for (c, &got) in banded.iter().enumerate() {
             let want = 500_000u64 >> c;
-            assert!(banded[c].abs_diff(want) <= 100, "class {c}: {} vs {want}", banded[c]);
+            assert!(got.abs_diff(want) <= 100, "class {c}: {got} vs {want}");
         }
         // The unbanded bias ladder starts from the same write rates, class for class.
         let ladder = &baseline_tables[0];
