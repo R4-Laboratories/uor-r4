@@ -28,6 +28,29 @@ struct SourceAddress {
     byte_end: usize,
 }
 
+/// Replay V2 newline normalization and retain a raw byte boundary for each
+/// normalized byte boundary, including boundaries inside a UTF-8 scalar.
+fn normalized_user_bytes(raw: &str) -> Result<(String, Vec<usize>)> {
+    let raw = raw.as_bytes();
+    let mut normalized = Vec::with_capacity(raw.len());
+    let mut original_boundaries = Vec::with_capacity(raw.len() + 1);
+    original_boundaries.push(0);
+    let mut next = 0;
+    while let Some(&byte) = raw.get(next) {
+        next += 1;
+        if byte == b'\r' {
+            if raw.get(next) == Some(&b'\n') {
+                next += 1;
+            }
+            normalized.push(b'\n');
+        } else {
+            normalized.push(byte);
+        }
+        original_boundaries.push(next);
+    }
+    Ok((String::from_utf8(normalized)?, original_boundaries))
+}
+
 impl SourceAddress {
     fn authenticate(
         &self,
@@ -56,8 +79,10 @@ impl SourceAddress {
             .map(u32::from)
             .collect::<Vec<_>>();
         let decoded = tokenizer.decode_bytes(&user_tokens);
-        let original = current.content.trim_end();
-        if decoded.strip_prefix(b" ") != Some(original.as_bytes()) {
+        let (normalized, original_boundaries) = normalized_user_bytes(&current.content)?;
+        let trimmed = normalized.trim();
+        let trim_start = normalized.len() - normalized.trim_start().len();
+        if decoded.strip_prefix(b" ") != Some(trimmed.as_bytes()) {
             return Err("current user message bytes differ from the encoded source".into());
         }
         let local_index = self.token_index - user_range.start;
@@ -65,7 +90,11 @@ impl SourceAddress {
         let token_bytes = tokenizer.decode_bytes(&[u32::from(self.token_id)]);
         let start = framed_start.saturating_sub(1);
         let end = (framed_start + token_bytes.len()).saturating_sub(1);
-        if start != self.byte_start || end != self.byte_end || start >= end {
+        if start >= end
+            || end > trimmed.len()
+            || original_boundaries[trim_start + start] != self.byte_start
+            || original_boundaries[trim_start + end] != self.byte_end
+        {
             return Err("copy source byte range disagrees with the original encoded token".into());
         }
         Ok(self.token_id)
@@ -472,6 +501,49 @@ mod tests {
         assert!(address
             .authenticate(input, &prefix, range, &tokenizer)
             .is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn source_coordinates_use_raw_bytes_across_v2_trim_and_newline_normalization() -> Result<()> {
+        let tokenizer = ByteBpeTokenizer::from_tokenizer_json_bytes(&fixture_tokenizer())
+            .ok_or("invalid fixture tokenizer")?;
+        let input = serde_json::to_vec(&json!([{
+            "role": "user", "content": " \u{2003}é\r\nX\rY\u{2003} "
+        }]))?;
+        let (prefix, range) = prompt_with_source(&input, &tokenizer, "Butterfly V4")?;
+        let range = range.ok_or("missing test source range")?;
+        let address = |piece: usize, byte_start, byte_end| SourceAddress {
+            messages_sha256: hex::encode(Sha256::digest(&input)),
+            prefix_u16le_sha256: prefix_hash(&prefix),
+            token_index: range.start + piece,
+            token_id: prefix[range.start + piece],
+            byte_start,
+            byte_end,
+        };
+        for (piece, start, end, byte) in [
+            (1, 4, 5, 0xc3),
+            (2, 5, 6, 0xa9),
+            (3, 6, 8, b'\n'),
+            (4, 8, 9, b'X'),
+            (5, 9, 10, b'\n'),
+            (6, 10, 11, b'Y'),
+        ] {
+            assert_eq!(
+                address(piece, start, end).authenticate(
+                    &input,
+                    &prefix,
+                    range.clone(),
+                    &tokenizer
+                )?,
+                u16::from(byte) + 3
+            );
+        }
+        for (piece, start, end) in [(0, 4, 4), (1, 0, 1), (2, 4, 6), (3, 6, 7), (3, 7, 8)] {
+            assert!(address(piece, start, end)
+                .authenticate(&input, &prefix, range.clone(), &tokenizer)
+                .is_err());
+        }
         Ok(())
     }
 

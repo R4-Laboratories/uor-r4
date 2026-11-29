@@ -33,6 +33,8 @@
 
 [codex] All 384 ordinary histories agreed with physical replay on original proposals, emitted bytes, source action, stop and available carry/shift hashes at each exposed boundary. The absence of an action preserved the sealed 4398 native stream. The canonical device checks the transition after self-feeding the copied ID; internal route choices and every read address are outside this replay surface. There were no new base-model weight updates or rental charges. The ZFS bundle passed extraction and inventory verification; its compact summary was independently downloaded from the pinned private Hub revision. [Selector FIT](FIT.md) · [Writer FIT](FIT-WRITER.md) · [Capture pins](evidence/captures.sha256) · [Archive receipt](evidence/restore.json)
 
+[codex] Independent review found that the opt-in action initially rejected valid ordinary turns with leading whitespace or normalized carriage returns. The shipped correction maps token boundaries to the raw user bytes, including split UTF-8 pieces. All 384 ordinary replies under the corrected binary matched the earlier physical tapes byte for byte. [Correction and verification](REPLAY.md)
+
 ## Skills used
 
 [codex] Native-space-cycle guided the integer displacement update, lossless model serialization, shared score law and ordinary continuation through an unchanged UORBFY04 artifact.
