@@ -34,6 +34,8 @@
 
 [codex] The synthetic physical controls checked both orders of split and disjoint input, exact original-ID votes at all nine depths, a 2,325,646-cell production merge, the two rank boundaries and cold GPU and Rust readers. A wrong build digest and a validly hashed GO carrying the wrong binding both refused before full fit publication. [Independent FIT](FIT.md) · [Full release](FULL-GO)
 
+[codex] After the V4 serving change in PR #196 landed, a Wick rebuild from 7b0cc3752 replayed the same 222 histories. Raw ordinary traces, outputs, original IDs, stops, and all 6,942 recorded carry/history boundaries matched the previous executable. Matching against the frozen device rows also gave zero differences. Six focused native tests and five historical-driver tests passed on Wick. Timing in the table belongs to the original release. [Ordinary comparison](evidence/v4-fast-ordinary.json) · [Frozen device comparison](evidence/v4-fast-device.json) · [Serving change and carry-horizon measurements](../../end-to-end-integration/antigravity-8/REPORT.md)
+
 ## Skills used
 
 [codex] The native-space-cycle skill supplies the shared integer state and replay requirements. Count training adds exact votes in the original-ID space. The cold Rust and CUDA readers consume the same packed integer bytes. V4 uses its existing frozen integer checkpoint and the ordinary chat path established in 4386.
