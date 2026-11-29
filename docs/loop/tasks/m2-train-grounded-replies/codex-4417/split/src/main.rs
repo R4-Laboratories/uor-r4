@@ -50,11 +50,21 @@ fn write_jsonl(p: &Path, rows: &[Value]) -> Result<()> {
     Ok(())
 }
 fn valid_target(v: &Value) -> bool {
-    v.as_array().is_some_and(|x| {
-        x.len() > 1
-            && x.last() == Some(&json!(1))
-            && x.iter().filter(|y| **y == json!(1)).count() == 1
+    v.as_array().is_some_and(|ids| {
+        ids.len() > 1
+            && ids.last() == Some(&json!(1))
+            && ids[..ids.len() - 1]
+                .iter()
+                .all(|id| id.as_u64().is_some_and(|id| (3..=4095).contains(&id)))
     })
+}
+fn natural_family(question: &str) -> Result<(String, String)> {
+    let normalized = norm(question);
+    if normalized.is_empty() {
+        bail!("unknown natural wording family: empty normalized question");
+    }
+    let family = format!("literal-question:{}", sha(&normalized));
+    Ok((normalized, family))
 }
 fn validate_partition(rows: &[Value]) -> Result<()> {
     let mut family_sides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -101,26 +111,36 @@ fn authentic_family(
     }
     Ok(format!("literal-question:{}", sha(question)))
 }
-fn intervention(case: &str) -> Option<&'static str> {
-    let part = case.split('/').nth(1)?;
+fn constructed_family(origin: &str, case: &str) -> Result<String> {
+    if !matches!(
+        origin,
+        "constructed_source_edit" | "constructed_request_role"
+    ) {
+        bail!("unknown role origin: {origin}");
+    }
+    let part = case
+        .split('/')
+        .nth(1)
+        .context("unknown constructed family: grader_case has no kind")?;
     if part == "original" {
-        return None;
+        bail!("unknown constructed family: original is not a construction");
     }
-    if part.starts_with("replacement-") {
-        Some("source-replacement")
+    let kind = if part.starts_with("replacement-") {
+        "source-replacement"
     } else if part.starts_with("denied-") {
-        Some("source-denial")
+        "source-denial"
     } else if part.starts_with("asked-") {
-        Some("source-question-mention")
+        "source-question-mention"
     } else if part.starts_with("quoted-") {
-        Some("source-unendorsed-quote")
+        "source-unendorsed-quote"
     } else if part == "excluded" {
-        Some("request-explicit-exclusion")
+        "request-explicit-exclusion"
     } else if part == "incidental" {
-        Some("request-unspecified-incidental")
+        "request-unspecified-incidental"
     } else {
-        Some("AMBIGUOUS")
-    }
+        bail!("unknown constructed family kind: {part}");
+    };
+    Ok(format!("intervention:{kind}"))
 }
 fn main() -> Result<()> {
     let a: Vec<String> = env::args().collect();
@@ -128,10 +148,6 @@ fn main() -> Result<()> {
         bail!("usage: CHECK natural-truth fit-truth internal-truth role1-blind role1-truth role2-blind role2-truth out");
     }
     let natural = lines(Path::new(&a[1]))?;
-    let natural_target_valid = natural
-        .iter()
-        .filter(|v| valid_target(&v["expected_ids"]))
-        .count();
     let fit_articles: BTreeSet<String> = lines(Path::new(&a[2]))?
         .iter()
         .map(|v| s(v, "article_group_id").map(str::to_owned))
@@ -147,7 +163,6 @@ fn main() -> Result<()> {
     fs::create_dir_all(&out)?;
     let mut blind = Vec::new();
     let mut membership = Vec::new();
-    let mut unknown = 0usize;
     let mut article_side: BTreeMap<String, String> = BTreeMap::new();
     let mut source_questions: BTreeMap<String, (String, String)> = BTreeMap::new();
     for x in &natural {
@@ -163,12 +178,9 @@ fn main() -> Result<()> {
             )
         };
         article_side.insert(article.clone(), side.into());
-        let q = norm(s(x, "question")?);
-        if q.is_empty() {
-            unknown += 1;
-        }
+        let (q, family) = natural_family(s(x, "question")?)?;
         source_questions.insert(s(x, "source_id")?.into(), (q.clone(), article.clone()));
-        blind.push(json!({"row_kind":"natural","row_id":s(x,"case_id")?,"article":article,"family":if q.is_empty(){format!("ambiguous:{}",sha(s(x,"case_id")?))}else{format!("literal-question:{}",sha(&q))},"family_basis":"normalized literal question only","frozen_side":side}));
+        blind.push(json!({"row_kind":"natural","row_id":s(x,"case_id")?,"article":article,"family":family,"family_basis":"normalized literal question only","frozen_side":side}));
     }
     let mut role_truth = Vec::new();
     for (bp, tp) in [(&a[4], &a[5]), (&a[6], &a[7])] {
@@ -193,7 +205,8 @@ fn main() -> Result<()> {
                 .get(&article)
                 .context("role article absent from frozen natural split")?
                 .clone();
-            let fam = if s(&t, "origin")? == "authentic_opened_train" {
+            let origin = s(&t, "origin")?;
+            let fam = if origin == "authentic_opened_train" {
                 authentic_family(
                     prompt,
                     s(&t, "source_question_id")?,
@@ -201,13 +214,7 @@ fn main() -> Result<()> {
                     &source_questions,
                 )?
             } else {
-                match intervention(s(&t, "grader_case")?) {
-                    Some("AMBIGUOUS") | None => {
-                        unknown += 1;
-                        format!("ambiguous:{}", sha(id))
-                    }
-                    Some(k) => format!("intervention:{k}"),
-                }
+                constructed_family(origin, s(&t, "grader_case")?)?
             };
             blind.push(json!({"row_kind":"role","row_id":id,"article":article,"family":fam,"family_basis":if s(&t,"origin")?=="authentic_opened_train"{"authenticated source_question_id joined to normalized natural question suffix"}else{"provenance intervention kind, article and target slot removed"},"frozen_side":side}));
             role_truth.push(t);
@@ -219,8 +226,13 @@ fn main() -> Result<()> {
             s(v, "row_id").unwrap().to_owned(),
         )
     });
+    validate_partition(&blind)?;
     write_jsonl(&out.join("blind-families.jsonl"), &blind)?;
 
+    let natural_target_valid = natural
+        .iter()
+        .filter(|v| valid_target(&v["expected_ids"]))
+        .count();
     let mut fam_sides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut art_sides: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for v in &blind {
@@ -233,7 +245,6 @@ fn main() -> Result<()> {
             .or_default()
             .insert(s(v, "frozen_side")?.into());
     }
-    validate_partition(&blind)?;
     let shared_families: Vec<_> = fam_sides
         .iter()
         .filter(|(_, x)| x.len() > 1)
@@ -288,11 +299,11 @@ fn main() -> Result<()> {
     write_jsonl(&out.join("split-membership.jsonl"), &membership)?;
     let repeated:Map<String,Value>=fam_sides.iter().filter_map(|(f,_)|{let rows:Vec<_>=blind.iter().filter(|v|s(v,"family").ok()==Some(f)).collect();if rows.len()>1 {let arts:BTreeSet<_>=rows.iter().filter_map(|v|s(v,"article").ok()).collect();Some((f.clone(),json!({"rows":rows.len(),"articles":arts.len(),"side":s(rows[0],"frozen_side").unwrap()})))}else{None}}).collect();
     let report = json!({
-      "schema":"uor-r4.4417-joint-split-feasibility/1","scope":"opened TRAIN only; no model, held, or accelerator execution",
+      "schema":"uor-r4.4417-joint-split-feasibility/2","scope":"opened TRAIN only; no model, held, or accelerator execution",
       "inputs":{"natural_rows":natural.len(),"role_rows":role_truth.len()},
       "frozen_split":{"fit_natural_rows":blind.iter().filter(|v|v["row_kind"]=="natural"&&v["frozen_side"]=="fit").count(),"internal_natural_rows":blind.iter().filter(|v|v["row_kind"]=="natural"&&v["frozen_side"]=="internal").count(),"fit_role_rows":blind.iter().filter(|v|v["row_kind"]=="role"&&v["frozen_side"]=="fit").count(),"internal_role_rows":blind.iter().filter(|v|v["row_kind"]=="role"&&v["frozen_side"]=="internal").count(),"fit_articles":fit_articles.len(),"internal_articles":eval_articles.len()},
-      "family_rule":{"natural":"lowercase alphanumeric whitespace-normalized exact literal question hash","authentic_role":"source_question_id must join an authenticated natural row and its normalized question must be a literal suffix of the role prompt; use the same literal-question family","constructed_role":"grader_case intervention kind with article, target slot, and question slot removed","unknown":"fail-closed ambiguous:<row hash>; excluded from qualified use"},
-      "checks":{"shared_articles":shared_articles.len(),"shared_families":shared_families.len(),"ambiguous_rows":unknown,"adversarial_shared_article":"covered by unit test","adversarial_shared_family":"covered by unit test","invalid_answer_termination":"covered by unit test"},
+      "family_rule":{"natural":"lowercase alphanumeric whitespace-normalized exact literal question hash; empty normalization is a hard error","authentic_role":"source_question_id must join an authenticated natural row and its normalized question must be a literal suffix of the role prompt; use the same literal-question family","constructed_role":"grader_case intervention kind with article, target slot, and question slot removed; unknown origin or kind is a hard error","unknown":"hard error before roster write, target count, or outcome join"},
+      "checks":{"shared_articles":shared_articles.len(),"shared_families":shared_families.len(),"ambiguous_rows":0,"adversarial_shared_article":"covered by production-validator unit test","adversarial_shared_family":"covered by production-validator unit test","unknown_family_rejection":"covered by production-family unit tests","invalid_answer_termination":"covered by production-target unit test"},
       "target_syntax":{"natural_single_terminal_eos_and_substantive":natural_target_valid,"natural_missing_substantive_reply":natural.len()-natural_target_valid,"natural_total":natural.len(),"role_reference_single_terminal_eos_and_substantive":role_reference_syntax_valid,"role_reference_total":role_truth.len(),"role_reference_qualification":"all 50 are full authored replies; semantic support is recorded separately from syntax"},
       "role_truth_join_after_blind_freeze":{"full_authored_replies":full_replies,"direct_licensed_answers":role_truth.len()-qualified,"qualified_answers":qualified,"prior_semantic_support":{"inventory":"28/28 proposed reply meanings compatible with independent reader answers; 21 direct and 7 qualified","expansion":"22/22 independently adjudicated request and value-licensing decisions; 16 direct and 6 qualified","scope":"agent review on opened TRAIN; no human prose-quality rating"},"strata":strata},
       "repeated_families":repeated,
@@ -312,10 +323,13 @@ mod tests {
     }
     #[test]
     fn intervention_removes_article_and_slots() {
-        assert_eq!(intervention("cross/denied-0/1"), Some("source-denial"));
         assert_eq!(
-            intervention("treaty-cross/denied-1/0"),
-            Some("source-denial")
+            constructed_family("constructed_source_edit", "cross/denied-0/1").unwrap(),
+            "intervention:source-denial"
+        );
+        assert_eq!(
+            constructed_family("constructed_source_edit", "treaty-cross/denied-1/0").unwrap(),
+            "intervention:source-denial"
         );
     }
     #[test]
@@ -335,8 +349,10 @@ mod tests {
         assert!(validate_partition(&rows).is_err());
     }
     #[test]
-    fn unknown_intervention_fails_closed() {
-        assert_eq!(intervention("x/new-kind/0"), Some("AMBIGUOUS"));
+    fn unknown_families_fail_closed_in_production_functions() {
+        assert!(natural_family(" ?! ").is_err());
+        assert!(constructed_family("constructed_source_edit", "x/new-kind/0").is_err());
+        assert!(constructed_family("unregistered_origin", "x/denied-0/0").is_err());
     }
     #[test]
     fn authentic_role_uses_the_natural_literal_question_family() {
@@ -355,8 +371,16 @@ mod tests {
     #[test]
     fn invalid_termination_is_rejected() {
         assert!(valid_target(&json!([4, 5, 1])));
+        assert!(valid_target(&json!([3, 4095, 1])));
+        assert!(!valid_target(&Value::Null));
         assert!(!valid_target(&json!([1])));
+        assert!(!valid_target(&json!([0, 4, 1])));
+        assert!(!valid_target(&json!([2, 4, 1])));
         assert!(!valid_target(&json!([4, 1, 1])));
         assert!(!valid_target(&json!([4, 5])));
+        assert!(!valid_target(&json!([4096, 1])));
+        assert!(!valid_target(&json!([-1, 1])));
+        assert!(!valid_target(&json!([3.5, 1])));
+        assert!(!valid_target(&json!(["4", 1])));
     }
 }

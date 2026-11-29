@@ -1,17 +1,18 @@
 {
   "checks": {
-    "adversarial_shared_article": "covered by unit test",
-    "adversarial_shared_family": "covered by unit test",
+    "adversarial_shared_article": "covered by production-validator unit test",
+    "adversarial_shared_family": "covered by production-validator unit test",
     "ambiguous_rows": 0,
-    "invalid_answer_termination": "covered by unit test",
+    "invalid_answer_termination": "covered by production-target unit test",
     "shared_articles": 0,
-    "shared_families": 0
+    "shared_families": 0,
+    "unknown_family_rejection": "covered by production-family unit tests"
   },
   "family_rule": {
     "authentic_role": "source_question_id must join an authenticated natural row and its normalized question must be a literal suffix of the role prompt; use the same literal-question family",
-    "constructed_role": "grader_case intervention kind with article, target slot, and question slot removed",
-    "natural": "lowercase alphanumeric whitespace-normalized exact literal question hash",
-    "unknown": "fail-closed ambiguous:<row hash>; excluded from qualified use"
+    "constructed_role": "grader_case intervention kind with article, target slot, and question slot removed; unknown origin or kind is a hard error",
+    "natural": "lowercase alphanumeric whitespace-normalized exact literal question hash; empty normalization is a hard error",
+    "unknown": "hard error before roster write, target count, or outcome join"
   },
   "frozen_split": {
     "fit_articles": 32,
@@ -177,7 +178,7 @@
       }
     }
   },
-  "schema": "uor-r4.4417-joint-split-feasibility/1",
+  "schema": "uor-r4.4417-joint-split-feasibility/2",
   "scope": "opened TRAIN only; no model, held, or accelerator execution",
   "target_syntax": {
     "natural_missing_substantive_reply": 60,

@@ -25,3 +25,8 @@ agent semantic support on opened TRAIN, not a human prose-quality rating. Of
 294 natural rows, 234 have a substantive target with one terminal EOS and 60
 have no substantive reply target. No held, training, or milestone inference
 follows.
+
+Admission is fail-closed: an empty natural family, unknown constructed origin,
+or unknown intervention kind terminates before any roster write, target count,
+or outcome join. Target syntax accepts only nonempty ordinary original IDs
+`3..=4095` followed by the sole terminal EOS `1`.
