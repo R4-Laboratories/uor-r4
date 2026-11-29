@@ -1,4 +1,6 @@
-{schema,status,primary_seal_sha256,held_seal_sha256,panel_seal_sha256,permutation_sha256,
+{schema,status,primary_seal_sha256,held_seal_sha256,panel_seal_sha256,
+ permutation_sha256:(.permutation_source_sha256 |
+   if type == "string" and test("^[0-9a-f]{64}$") then . else error("missing or invalid permutation source SHA-256") end),
  arms: [.arms[]|{arm,checkpoint_sha256,assignments:(.rows|group_by(.assignment)|map({assignment:.[0].assignment,
   teacher_sites:([.[].boundaries[]]|length),
   fit_elections:([.[].boundaries[]|select(.fit.rank==1)]|length),

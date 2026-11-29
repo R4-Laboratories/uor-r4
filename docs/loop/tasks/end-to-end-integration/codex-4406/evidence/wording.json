@@ -4,7 +4,7 @@
   "primary_seal_sha256": "11efd06d766d6889393ab4e3869347e6361fd816e3f23deb017510b91e92425a",
   "held_seal_sha256": "50e8c0835c3b26038e7ed8243fc2b87a4ddf9ee5ebe7e09c40ccddff3381a433",
   "panel_seal_sha256": "daf8f977e13d36bc0f17fb386cde6e31d53eaea22b992c9e8a14264a8a9a9512",
-  "permutation_sha256": null,
+  "permutation_sha256": "fc708151b1d40de01bc9e010dfa688c3fe34a7bc03b3aa22d397ed52ab307431",
   "arms": [
     {
       "arm": "frozen",
