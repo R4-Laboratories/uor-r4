@@ -27,3 +27,22 @@ bash "$unit/verify.sh" "$source/oasst2-ready.trees.jsonl.gz" "$PRIVATE_OUTPUT/NE
 ```
 
 The registered 4411 transfer decision controls release. Any ordinary inference and paired human rating begins under its own released procedure.
+
+## Blind rating after transfer passes
+
+The `rate` binary authenticates the completed native transfer seal, GO, FIT and grade before opening the chat guard. It recomputes both registered exact article contrasts. The fixed paired chat comparison uses the qualified joint artifact and the frozen parent on identical literal-role prompts, at the registered cap of 128 original IDs.
+
+```sh
+cargo build --locked --offline --release --manifest-path "$unit/Cargo.toml" --bin rate
+rate open TRANSFER_RUN TRANSFER_SEAL_SHA SEALED_CHAT_PACKET NEW_PRIVATE_PROJECTION
+rate render TRANSFER_RUN TRANSFER_SEAL_SHA SEALED_CHAT_PACKET TOKENIZER CAPTURE_PINS CAPTURE_PINS_SHA NEW_BALLOT_PACKET
+rate score TRANSFER_RUN TRANSFER_SEAL_SHA BALLOT_PACKET ASSIGNMENT_SHA RATER_A RATER_A_SHA RATER_B RATER_B_SHA NEW_PRIVATE_REPORT [RECONCILIATION RECONCILIATION_SHA]
+```
+
+`TRANSFER_SEAL_SHA` is the SHA-256 of the successful transfer run's `SEALED` file. After the separate ordinary inference release, authenticate the raw captures before rendering. `CAPTURE_PINS` is a two-element JSON array in frozen, joint order. Each item supplies `directory`, `manifest_sha256` for the ordinary client's `manifest.json`, and `capture_sha256` for the raw `capture.jsonl`. A capture must cover every projected row and match its original-ID prefix and decoded reply bytes. If the inference release records a client failure, its authenticated capture needs an explicit `client_error` row with the correct row and prefix identities and no reply IDs or bytes. Missing rows fail the join.
+
+Under the lab's rating release, give each rater only `for-raters/`, containing the rubric, arm-free conversation ballot and annotation template. Each rater uses a distinct pseudonym and completes a separate copy before seeing any other rating or treatment assignment. Select `left`, `right`, `tie`, `both_unacceptable` or `unavailable` for every overall judgment. Use 0–2 or null per axis, write a reason for zero scores, and flag material claims that cannot be verified. Freeze the two submitted files by SHA-256 before scoring. The tool verifies the declared independence, distinct pseudonyms, complete case joins and ballot digest. Human independence relies on the coordinator's collection procedure.
+
+Keep `restricted/` private. It holds the per-case randomization seed and treatment key, raw response digests, authenticated origin and diagnostic counts. The diagnostic records the zero-based position of the third occurrence of the first repeated four-ID window and counts whether a looping reply also reached natural EOS. The scorer reports per-rater wins, ties, losses and unavailable judgments by axis and stratum. It also reports overall choices and both raw-score and paired-direction disagreement. An optional human reconciliation file carries the same `schema` and `ballot_sha256` as the annotations, with a `rows` list of `case`, `overall` and `note` for resolved cases. The report preserves both independent annotations' digests and shows the reconciled decisions separately.
+
+The ballot workflow and exact transfer gate have synthetic tests. This preparation collected no real generations or human annotations.
