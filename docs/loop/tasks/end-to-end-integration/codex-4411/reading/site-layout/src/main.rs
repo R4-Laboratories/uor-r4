@@ -47,19 +47,38 @@ fn entry(site: &Site) -> Entry {
 /// That witness saturates at the goal and loses strictly on the other side.
 /// If any earlier site weakly dominates the goal, that orientation always
 /// loses under the stock smaller-index tie rule.
-fn possible(entries: &[Entry], goal: usize) -> Option<usize> {
+fn orientations(entries: &[Entry], goal: usize) -> u128 {
     let gold = entries[goal];
-    (0..1 << (WIDTH - 1)).find(|&orientation| {
-        !entries[..goal].iter().any(|rival| {
-            (1..WIDTH).all(|i| {
-                if orientation & (1 << (i - 1)) == 0 {
-                    rival[i] >= gold[i]
-                } else {
-                    rival[i] <= gold[i]
-                }
+    (0..1 << (WIDTH - 1))
+        .filter(|&orientation| {
+            !entries[..goal].iter().any(|rival| {
+                (1..WIDTH).all(|i| {
+                    if orientation & (1 << (i - 1)) == 0 {
+                        rival[i] >= gold[i]
+                    } else {
+                        rival[i] <= gold[i]
+                    }
+                })
             })
         })
-    })
+        .fold(0, |bits, i| bits | (1 << i))
+}
+
+fn possible(entries: &[Entry], goal: usize) -> Option<usize> {
+    let bits = orientations(entries, goal);
+    (bits != 0).then(|| bits.trailing_zeros() as usize)
+}
+
+fn mask_words(bits: u128) -> [u64; 2] {
+    [bits as u64, (bits >> 64) as u64]
+}
+
+fn read_mask(value: &Value) -> Result<u128> {
+    if value.is_null() {
+        return Ok(0);
+    }
+    let [lo, hi]: [u64; 2] = serde_json::from_value(value.clone())?;
+    Ok(u128::from(lo) | (u128::from(hi) << 64))
 }
 
 fn terminal(len: usize) -> bool {
@@ -82,12 +101,14 @@ fn metrics(sites: &[Site], entries: &[Entry], candidate: &Range<usize>) -> Value
         .filter(|&&s| s == entries[gold])
         .count();
     let earlier_full_word_identical = sites[..gold].iter().filter(|&&s| s == sites[gold]).count();
+    let attainable = orientations(entries, gold);
     json!({
         "represented":true,
         "earlier_identical_entry":earlier_identical,"later_identical_entry":later_identical,
         "earlier_identical_full_abi":earlier_full_word_identical,
         "entry_unique":earlier_identical+later_identical==0,
-        "entry_possible":possible(entries,gold).is_some(),
+        "entry_possible":attainable!=0,
+        "orientation_mask_u64le":mask_words(attainable),
         "terminal_possible_if_start_selected":true,
     })
 }
@@ -220,6 +241,91 @@ fn tally(rows: &[&Value]) -> Value {
     })
 }
 
+/// These sets are necessary for one reader to achieve all of the counted
+/// starts. They grant free breakpoints, terminal prototypes, and a constant
+/// entry bias. No fitted or hypothetical reader is run on the corpus.
+fn shared_ceiling(rows: &[(usize, u128)]) -> Result<Value> {
+    let mut groups: BTreeMap<usize, [Option<u128>; 4]> = BTreeMap::new();
+    for &(row, mask) in rows {
+        let slot = &mut groups.entry(row / 4).or_default()[row % 4];
+        need(
+            slot.replace(mask).is_none(),
+            "duplicate row in shared orientation scan",
+        )?;
+    }
+    let mut intersections = Vec::new();
+    for (group, row_masks) in groups {
+        let [Some(a), Some(b), Some(c), Some(d)] = row_masks else {
+            return Err("incomplete orientation group".into());
+        };
+        let shared = a & b & c & d;
+        let individually_eligible = [a, b, c, d].iter().all(|&m| m != 0);
+        intersections.push((group, shared, individually_eligible));
+    }
+    let mut counts = Vec::new();
+    for orientation in 0..128 {
+        let flag = 1u128 << orientation;
+        counts.push((
+            rows.iter().filter(|(_, mask)| mask & flag != 0).count(),
+            intersections
+                .iter()
+                .filter(|(_, mask, _)| mask & flag != 0)
+                .count(),
+        ));
+    }
+    let max_rows = counts
+        .iter()
+        .map(|&(rows, _)| rows)
+        .max()
+        .ok_or("missing row ceiling")?;
+    let max_groups = counts
+        .iter()
+        .map(|&(_, groups)| groups)
+        .max()
+        .ok_or("missing group ceiling")?;
+    let maximizing = |component: usize, maximum: usize| {
+        counts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &(r, g))| {
+                ([r, g][component] == maximum)
+                    .then_some(json!({"orientation":i,"rows":r,"all_four_groups":g}))
+            })
+            .collect::<Vec<_>>()
+    };
+    Ok(json!({
+        "maximum_rows_under_one_orientation":max_rows,
+        "maximum_all_four_groups_under_one_orientation":max_groups,
+        "row_maximizers":maximizing(0,max_rows),
+        "group_maximizers":maximizing(1,max_groups),
+        "groups_with_nonempty_internal_intersection":intersections.iter().filter(|(_,m,_)|*m!=0).count(),
+        "groups_independently_eligible_but_empty_intersection":intersections.iter().filter(|(_,m,eligible)|*eligible && *m==0).count(),
+        "per_group_orientation_intersections":intersections.into_iter().map(|(group,mask,all)|
+            json!({"group_ordinal":group,"mask_u64le":mask_words(mask),"orientations":mask.count_ones(),
+                "all_four_independently_eligible":all})).collect::<Vec<_>>(),
+    }))
+}
+
+fn verify_shared_controls() -> Result<()> {
+    let mut disjoint = vec![(0, 1), (1, 2), (2, 1), (3, 2)];
+    let forward = shared_ceiling(&disjoint)?;
+    disjoint.reverse();
+    need(
+        forward == shared_ceiling(&disjoint)?
+            && forward["maximum_rows_under_one_orientation"] == 2
+            && forward["maximum_all_four_groups_under_one_orientation"] == 0
+            && forward["groups_independently_eligible_but_empty_intersection"] == 1,
+        "disjoint shared-orientation or row-order control failed",
+    )?;
+    let any_instance = [(0, 1 | 2), (1, 2), (2, 1 | 2), (3, 2)];
+    let union = shared_ceiling(&any_instance)?;
+    need(
+        union["maximum_rows_under_one_orientation"] == 4
+            && union["maximum_all_four_groups_under_one_orientation"] == 1,
+        "per-row equivalent-instance union control failed",
+    )
+}
+
 fn main() -> Result<()> {
     let a: Vec<_> = env::args().skip(1).collect();
     let [tok, source, projection, truth] = a.as_slice() else {
@@ -230,7 +336,10 @@ fn main() -> Result<()> {
         "a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377",
     )?)
     .ok_or("invalid tokenizer")?;
-    let finite = controls(&tok)?;
+    let mut finite = controls(&tok)?;
+    verify_shared_controls()?;
+    finite["disjoint_shared_orientation_and_row_order"] = json!(true);
+    finite["equivalent_copy_union_before_group_intersection"] = json!(true);
     let protocol = DialogueProtocol::literal_roles_v2(&tok)?;
     let encoder = protocol.bind(&tok)?;
     let mut records = BTreeMap::new();
@@ -400,9 +509,11 @@ fn main() -> Result<()> {
                 .filter_map(|(i, w)| (w == lexical).then_some(i))
                 .collect();
             row["any_lexical_copy"] = json!(!starts.is_empty());
-            row["any_lexical_possible"] = json!(starts
+            let masks = starts
                 .iter()
-                .any(|&start| possible(&entries, start).is_some()));
+                .fold(0, |union, &start| union | orientations(&entries, start));
+            row["any_lexical_possible"] = json!(masks != 0);
+            row["any_lexical_orientation_mask_u64le"] = json!(mask_words(masks));
         }
         rows.push(row);
     }
@@ -416,13 +527,40 @@ fn main() -> Result<()> {
             .filter(|r| r.iter().all(|p| p[key]["entry_possible"] == true))
             .count()
     };
+    let get_shared = |key: &str| -> Result<Value> {
+        let mut masks = rows
+            .iter()
+            .map(|r| {
+                let mask = if key == "any_lexical" {
+                    &r["any_lexical_orientation_mask_u64le"]
+                } else {
+                    &r[key]["orientation_mask_u64le"]
+                };
+                Ok((number(&r["row"])?, read_mask(mask)?))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let bound = shared_ceiling(&masks)?;
+        masks.reverse();
+        need(
+            bound == shared_ceiling(&masks)?,
+            "real shared bounds depend on row order",
+        )?;
+        Ok(bound)
+    };
+    let shared = json!({
+        "all_rows_source_native":get_shared("source")?,
+        "all_rows_annotated_canonical_reply":get_shared("reply_site")?,
+        "all_rows_any_equivalent_canonical_reply":get_shared("any_lexical")?,
+        "positions_and_group_intersections_independent_of_row_order":true,
+        "necessary_orientation_ceiling_only":true,
+    });
     println!(
         "{}",
         serde_json::to_string_pretty(
             &json!({"schema":"uor-r4.4411-source-site-layout/1","controls":finite,
         "all":tally(&grouped(None)),"changed":tally(&grouped(Some(true))),"unaffected":tally(&grouped(Some(false))),
         "groups_all_four_source_independently_attainable":groups_all("source"),
-        "groups_all_four_reply_independently_attainable":groups_all("reply_site"),
+            "groups_all_four_reply_independently_attainable":groups_all("reply_site"),"shared_orientation":shared,
         "rows":rows})
         )?
     );
