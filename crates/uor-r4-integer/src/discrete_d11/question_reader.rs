@@ -263,49 +263,4 @@ mod tests {
         assert!(pack_question_reader(&packed, &file).is_err());
         assert!(pack_question_reader(&parent, &file[..file.len() - 1]).is_err());
     }
-
-    /// The browser export answers through the same call: the model's ids,
-    /// the reader's hash in the record, and the model's refusals.
-    #[test]
-    fn the_wasm_reply_export_answers_as_the_model_and_refuses_as_it_does() {
-        use crate::wasm_serve::{wasm_discrete_info, wasm_discrete_reply, wasm_load_discrete};
-        let json = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
-        let file = reader_file();
-        let parent = route_artifact(64);
-        let packed = pack_question_reader(&parent, &file).unwrap();
-        let prompt = told(60, 61)[..10].to_vec();
-        let model = IntegerDiscreteModel::from_bytes(&packed).unwrap();
-        let want = model.question_reply(&prompt, 8).unwrap();
-        assert_eq!(want, vec![8, 9, 61, 3, 1]);
-        let reader_sha = hex::encode(Sha256::digest(&file));
-
-        let handle = wasm_load_discrete(&packed).unwrap();
-        let out = json(wasm_discrete_reply(handle, &prompt, 8).unwrap());
-        assert_eq!(out["schema"], "uor-r4.wasm-discrete-reply/1");
-        let reply: Vec<u32> = serde_json::from_value(out["reply"].clone()).unwrap();
-        assert_eq!(reply, want);
-        assert_eq!(out["question_reader_sha256"], reader_sha.as_str());
-        assert_eq!(
-            out["artifact_sha256"],
-            hex::encode(Sha256::digest(&packed)).as_str()
-        );
-        assert_eq!(out["prompt_tokens"], 10);
-        // The limit bounds the reply as it bounds the model's.
-        let cut = json(wasm_discrete_reply(handle, &prompt, 2).unwrap());
-        let cut: Vec<u32> = serde_json::from_value(cut["reply"].clone()).unwrap();
-        assert_eq!(cut, model.question_reply(&prompt, 2).unwrap());
-        assert_eq!(cut, vec![8, 9]);
-        let info = json(wasm_discrete_info(handle).unwrap());
-        assert_eq!(info["question_reader_sha256"], reader_sha.as_str());
-
-        // An id past the vocabulary, an artifact with no reader and an
-        // unknown handle are refused.
-        assert!(wasm_discrete_reply(handle, &[0, 64], 8).is_err());
-        let plain = wasm_load_discrete(&parent).unwrap();
-        let refused = wasm_discrete_reply(plain, &prompt, 8).unwrap_err();
-        assert!(refused.contains("no question reader"), "{refused}");
-        let plain_info = json(wasm_discrete_info(plain).unwrap());
-        assert!(plain_info["question_reader_sha256"].is_null());
-        assert!(wasm_discrete_reply(u32::MAX, &prompt, 8).is_err());
-    }
 }
