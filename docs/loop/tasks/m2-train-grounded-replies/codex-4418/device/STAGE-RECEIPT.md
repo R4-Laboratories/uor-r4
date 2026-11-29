@@ -1,13 +1,15 @@
 # 4418 device stage receipt
 
-Status: host-built and sealed; physical finite, TRAIN fit, and cold replay are `NOT_RUN` in this unit. The independent reviewer and root-issued release own any later device execution.
+Status: host-built and sealed; V4 physical finite, TRAIN fit, and cold replay are `NOT_RUN` at this receipt. The independent reviewer and root-issued release own any later device execution.
+
+The superseded v3 physical finite exited nonzero before loading P4. Its original two-row fixture applied opposite valid gradients through source-exposed and neutral addresses; the old assertion incorrectly expected the first row to remain the winner after the second update. V4 preserves that case as an explicit interference control with exact final winners `[10, 11]` and bank-0 words `slot0=-1, slot16=+1`, and separately proves the isolated source update with the opposite exact words. This was an instrument-fixture correction, not a model or semantic change.
 
 ## Final stage identity
 
-- Wick root: `/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE`
-- `members.sha256`: `fe86f27da3330be9464934bff94975a38064fefb19db399908efb1f93b8f4d7f` (481 members; strict verification passed)
-- `source-closure.sha256`: `2b443e32eaa975b17532375899e690e9586917b34c191e4610f094bb86899d3c` (462 source members; strict verification passed)
-- `uor-source-writer-device`: `87448be6cf46d437ca6018a48b39826cea2ff96e81d885ba9db61ba4e9b92cab`
+- Wick root: `/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r`
+- `members.sha256`: `03efbf791fbd9319e4853d0b2bf6fe44426fef8b060b5b0f9042edfe5c560e2e` (483 members; strict verification passed)
+- `source-closure.sha256`: `4f1316a76ee13dac1b0df43b2a528173aab8e3f421384ea4c983380193c08584` (462 source members; strict verification passed)
+- `uor-source-writer-device`: `4796866b45b6d99b60314e5c056480bafee9e775721c8a9ed793092b091e14bd`
 - Linux executable: x86-64 PIE, dynamically linked only to the normal system runtime and `libcuda.so.1`; the exact undefined imports are retained in `evidence/undefined-imports.txt`.
 
 The stage is copied as a whole. The launcher verifies every listed stage member and the running executable before creating a CUDA context. A release separately authenticates NVIDIA RTX 4090, SM 8.9, and the raw device UUID before loading any embedded module.
@@ -26,7 +28,7 @@ The source-writer CUDA source is `overlay/lexical.cu`; the source-entry source i
 The final host build used Wick's `rustc 1.93.1` and the already compiled SM89 objects. The recorded commands, from the runner directory, were:
 
 ```sh
-export CARGO_TARGET_DIR=/tmp/uor-4418-device-final3
+export CARGO_TARGET_DIR=/tmp/uor-4418-device-final4
 cargo test --offline --release --features cuda
 cargo build --offline --release --features cuda
 ```
@@ -40,7 +42,7 @@ The source-writer and source-entry cubins were produced ahead of runtime with CU
 Restore the final stage byte-for-byte at a canonical private run path, then run:
 
 ```sh
-cd /mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE
+cd /mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r
 sha256sum -c members.sha256
 sha256sum -c source-closure.sha256
 sha256sum uor-source-writer-device objects/p4.sm_89.cubin \
@@ -48,7 +50,7 @@ sha256sum uor-source-writer-device objects/p4.sm_89.cubin \
   objects/lexical-bfs.bin
 ```
 
-For a clean host rebuild, retain the stage's relative layout and run the two Cargo commands above from `docs/loop/tasks/written-state-count-model/codex-4353/runner`. The build script embeds only the sealed P4/source-entry/source-writer cubins and BFS member. A rebuilt executable must be resealed as a new stage; it must not overwrite v3.
+For a clean host rebuild, retain the stage's relative layout and run the two Cargo commands above from `docs/loop/tasks/written-state-count-model/codex-4353/runner`. The build script embeds only the sealed P4/source-entry/source-writer cubins and BFS member. A rebuilt executable must be resealed as a new stage; it must not overwrite v4.
 
 ## Release sequence
 

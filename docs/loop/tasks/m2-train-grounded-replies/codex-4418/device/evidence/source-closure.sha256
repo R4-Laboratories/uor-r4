@@ -443,7 +443,7 @@ cd4a4d02d18777b8d88a37a16f3622a380390cfc7cfb47ecf8b4aa5fefe03958  docs/loop/task
 38d5c4d3ad61d79551f9e69ca8acaceab54e67a89af9dc5bbbc045014f0ea95c  docs/loop/tasks/written-state-count-model/codex-4353/runner/lexical.cu
 3024e3b43a8f827e7b913fc677db14173f40f8313418b18d909334a6d5e2219a  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/build.rs
 795044200708c7ad07937841fa5cd7d3fbb0a2ff8a2cdce609f2f653b49f8126  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/cuda_driver.rs
-fb9ca4ced586ad9646d99d4b0a92a74e1bc646b49dc4ee1dd71537d943f17e93  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/device.rs
+f0e8594d10d0f3f7e569cc8b62737d76605d6669fde5e0bd5b4898d88f6b192d  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/device.rs
 38d5c4d3ad61d79551f9e69ca8acaceab54e67a89af9dc5bbbc045014f0ea95c  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/lexical.cu
 ce7bdd0346ab8cc213e23b0737ba247c1e06cf716a7409de092d01b257cebf06  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/main.rs
 54b8eb2eebf9590cf94f9b642d37ffcfb90e340f1b6a9656d55e35ef0418bc33  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/p4_cuda.rs
@@ -452,7 +452,7 @@ ce7bdd0346ab8cc213e23b0737ba247c1e06cf716a7409de092d01b257cebf06  docs/loop/task
 0ae27d6dbb653611e12888f1e44d11efcc894a50992a3014cffdebdf09c98250  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/source_device.rs
 96e161f21bec6ef34fe44010dc8e0042e8ecc182d27c20e27ec823ff85f7db19  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/trial.rs
 cd8462c961fd59072f3d965d218853366eb7cbf6129bd425da9111c96fd0e44f  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/writer_cold.rs
-eb6a40da530fcb3d6e7f73fdb6082770a04a85c8e9e00ab438c7e0eee004e561  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/writer_finite.rs
+3c7eea645b6bfb93025428b8f2743d68652f8e8c2a51c0dca90c40732040314c  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/writer_finite.rs
 9965da612dd46220433b104381c0cf868aefecaae2213e29d00e7d299f8fc2c1  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/writer_packet.rs
 4dccbacb007b1ba23931003ae439ec8e00d2748b1a9a99366c2b866397ce5eb1  docs/loop/tasks/written-state-count-model/codex-4353/runner/src/writer_trial.rs
 c66743b48f5309ed19187d8093b33c2553d03d5bd9e3529c1c54eb6ee191aae3  docs/loop/tasks/written-state-count-model/codex-4353/runner/upstream-build.rs

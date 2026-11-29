@@ -1,4 +1,4 @@
-uor-lexical-fit v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/docs/loop/tasks/written-state-count-model/codex-4353/runner)
+uor-lexical-fit v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/docs/loop/tasks/written-state-count-model/codex-4353/runner)
 ├── hex v0.4.3
 ├── serde v1.0.229
 │   ├── serde_core v1.0.229
@@ -28,11 +28,11 @@ uor-lexical-fit v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-wri
 │       └── crypto-common v0.1.7
 │           ├── generic-array v0.14.7 (*)
 │           └── typenum v1.20.1
-├── uor-r4-count-runtime v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/crates/uor-r4-discrete/count-runtime)
+├── uor-r4-count-runtime v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/crates/uor-r4-discrete/count-runtime)
 │   └── sha2 v0.10.9 (*)
-├── uor-r4-integer v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/crates/uor-r4-integer)
+├── uor-r4-integer v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/crates/uor-r4-integer)
 │   ├── blake3 v1.5.0
-│   │   ├── arrayref v0.3.9 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/third_party/arrayref)
+│   │   ├── arrayref v0.3.9 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/third_party/arrayref)
 │   │   ├── arrayvec v0.7.8
 │   │   ├── cfg-if v1.0.5
 │   │   └── constant_time_eq v0.3.1
@@ -44,13 +44,13 @@ uor-lexical-fit v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-wri
 │   ├── serde v1.0.229 (*)
 │   ├── serde_json v1.0.154 (*)
 │   ├── sha2 v0.10.9 (*)
-│   ├── uor-r4-count-runtime v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/crates/uor-r4-discrete/count-runtime) (*)
-│   ├── uor-r4-frequency-control v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/crates/uor-r4-frequency-control)
+│   ├── uor-r4-count-runtime v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/crates/uor-r4-discrete/count-runtime) (*)
+│   ├── uor-r4-frequency-control v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/crates/uor-r4-frequency-control)
 │   │   └── sha2 v0.10.9 (*)
-│   └── uor-r4-tokenizer v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/crates/uor-r4-tokenizer)
+│   └── uor-r4-tokenizer v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/crates/uor-r4-tokenizer)
 │       ├── blake3 v1.5.0 (*)
 │       ├── serde v1.0.229 (*)
 │       └── serde_json v1.0.154 (*)
-└── uor-r4-tokenizer v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v3.mkdHxekE/crates/uor-r4-tokenizer) (*)
+└── uor-r4-tokenizer v0.1.0 (/mnt/plexpool/uor-r4-corpus/runs/private-4418-source-writer-device-v4.EhTbkz6r/crates/uor-r4-tokenizer) (*)
 [build-dependencies]
 └── sha2 v0.10.9 (*)
