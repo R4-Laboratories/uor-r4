@@ -54,3 +54,34 @@ done
 Use absolute paths. The retained 4388 base is `codex-4388-count-fit.k6ljUxeu/rental-readback.AFQOEHKS/fit-output/fit/global.cells` under Wick's corpus run directory. It is 60,072,266,299 logical bytes on the zstd-compressed ZFS dataset and has SHA-256 `5ea5a3de2b1edc49edbc2a36c3b64db62ba210bba5e136bcb98405d1d1f7dca7`. Authenticate it at release before giving it to the merger. The full global output per arm has comparable logical size. Gate actual available space and account for verification reads and the archived output before the lease starts. The release manifest must bind the base, all tape and code identities, device, exact byte allocation, and evaluation projection. The final per-arm deployment contains only `table.bin`, `tokenizer.json` and `manifest.json`, with the approved manifest SHA in the `train_manifest_sha256` field. See the separate [ordinary count adapter](../count-client/README.md) for a TRAIN-only release.
 
 Physical candidate fitting, the AOT machine-code audit, the full-size synthetic pack via the AOT executable and same-prompt scoring remain open. Host finite success supplies no matched count score.
+
+## Two Wick dispatch releases
+
+Stage the `count/` directory on Wick in a new `codex-4411-count-dispatch.*` ZFS directory. Run a locked release build and place its target outside `count/`. The retained AOT shard and merger, their machine-code audit, and the host fixture live in `codex-4411-count-build.Kh18l99H`. The checked-in spec generator resolves the historical stock CUDA reader, its independent Rust reader, the authentic count client, the 4411 adapter and controls, and both private TRAIN packets.
+
+```sh
+root=/mnt/plexpool/uor-r4-corpus/runs
+build="$root/codex-4411-count-build.Kh18l99H"
+# Run from the new dispatch directory containing count/.
+export CARGO_TARGET_DIR="$PWD/target"
+cargo test --locked --offline --manifest-path count/Cargo.toml
+cargo build --locked --offline --release --manifest-path count/Cargo.toml
+tool="$CARGO_TARGET_DIR/release/v4-4411-count"
+{ find count -type f -print0; printf '%s\0' target/release/v4-4411-count; } |
+    LC_ALL=C sort -z | xargs -0 sha256sum > source-members.sha256
+count/make-spec.sh finite "$build" "$tool" > spec.finite.json
+count/prepare-release.sh finite spec.finite.json "$PWD/finite-release" "$PWD/finite-run"
+```
+
+The synthetic reviewer reviews the exact GO, sheet, source and AOT pins. The dispatch requires the independent FIT to contain lines `GO SHA-256 <pin>`, `SHEET SHA-256 <pin>`, and `Disposition: PASS for the 4411 count physical synthetic qualifier.` The fourth argument is the reviewer-provided FIT SHA. The output path is fixed by GO. Review and release the TRAIN phase only after the new synthetic qualifier is sealed. The TRAIN FIT disposition is `Disposition: PASS for the 4411 count TRAIN fit and ordinary TRAIN scoring.`
+
+```sh
+count/dispatch.sh finite-release/GO.json "$finite_go_sha" "$finite_fit" "$finite_fit_sha"
+count/make-spec.sh train "$build" "$tool" "$PWD/finite-run" > spec.train.json
+count/prepare-release.sh train spec.train.json "$PWD/train-release" "$PWD/train-run"
+count/dispatch.sh train-release/GO.json "$train_go_sha" "$train_fit" "$train_fit_sha"
+```
+
+The dispatcher refuses a busy Wick GPU, an occupied shared lock, unexpected physical identity or insufficient ZFS capacity. The lock is held for the complete dispatch. The synthetic phase checks exact shard votes, cross-file doubling, same-file refusal, full exact packing and four numeric-versus-CUDA readbacks that exercise natural EOS, the cap, lookup miss and depth 64. The independently pinned stock reader receives only original-ID prefix CSV, table bytes, cap and EOS identity. The TRAIN dispatcher preserves the numeric request and raw GPU TSV for each of the 288 comparisons, and verifies the stock GPU and authentic ordinary adapter against the same projection and deployment before grading. All three outputs remain TRAIN only.
+
+`train-run/portable.tar.zst` contains the three deployments, comparison summary and release/parity receipts. The raw count data, ordinary messages, labels, answer traces and complete grades stay in the sealed Wick run. The dispatcher hashes the archive, independently extracts it to a fresh local directory and verifies every member. For off-host readback, authenticate `portable.sha256`, extract to an empty private directory and check the enclosed `portable/SEALED` and `portable/members.sha256`. Each destination is fresh and no phase publishes externally.

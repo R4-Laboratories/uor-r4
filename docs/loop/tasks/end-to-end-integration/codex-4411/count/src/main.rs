@@ -1,3 +1,4 @@
+mod device;
 mod pack;
 mod tape;
 
@@ -84,6 +85,13 @@ fn main() -> Result<()> {
         ["verify-finite-double", single, combined] => {
             pack::verify_finite_double(Path::new(single), Path::new(combined))
         }
+        ["capture-device", replay, replay_pin, projection, arm, table, table_pin, out] => {
+            device::capture(Path::new(replay), replay_pin, Path::new(projection), arm, Path::new(table), table_pin, Path::new(out))
+        }
+        ["compare-device", projection, devices, fit, ordinary, out] => {
+            device::compare(Path::new(projection), Path::new(devices), Path::new(fit), Path::new(ordinary), Path::new(out))
+        }
+        ["check-projection", projection] => device::check_projection(Path::new(projection)),
         _ => Err("expected prepare 4408_TRAIN 4411_TRAIN OUT | scale crossed|aligned|exchanged TAPE_RECEIPT STOCK_CELLS OUT | check-merge BASE DELTA_LIST MERGED NEW_RECEIPT | pack MERGE_RECEIPT MERGED STOCK_TABLE TOKENIZER RELEASE_MANIFEST NEW_DEPLOY | verify MERGE_RECEIPT MERGED RELEASE_MANIFEST DEPLOY | finite NEW_FIXTURES | verify-finite-pack GLOBAL_CELLS PACKED_TABLE | verify-finite-double SINGLE_CELLS DOUBLE_CELLS".into()),
     }
 }
