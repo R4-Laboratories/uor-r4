@@ -24,6 +24,8 @@
 
 [codex] Four finite key tests passed on Wick. These include an immediate extension that separates two initially identical lookups, an exhaustive small-table comparison with explicit continuations, overlong histories, and malformed serialized rows. The auditor reproduced the same 89 private rows after adding the independent ordinary-message digest check.
 
+[codex] An independent Wick scan inverted the query suffixes and read every one of the 601,563 table records in sequence. It sealed its verdict before looking at the primary output. The two row ledgers matched on both original prefix hashes, the entry depths, shared suffix length and both certificate bits for 89/89 pairs. The private archive passed a forced revision-pinned restore. [Reconciliation](evidence/independent-reconciliation.txt) · [Restore instructions](RESTORE.md)
+
 ## Skills used
 
 [codex] The native-space-cycle skill defines the representation and replay boundary. The certificate uses the shipping integer table parser and original serialized IDs. The next native weight experiment must preserve that ID boundary through vocabulary permutation, gradient updates and ordinary artifact reload. [Native requirements](../../../../../.agents/skills/native-space-cycle/SKILL.md)
