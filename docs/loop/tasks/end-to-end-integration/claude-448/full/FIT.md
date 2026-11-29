@@ -20,6 +20,12 @@
 
 No decision rule, threshold, arm or budget changed after the verdict. `SHEET.md` at the reviewed commit: `9b58820c10f255158e5cc0d0ae6ec3e666fa025e9b558e3d5dd6cf22278cf84f`. With the five edits and the fitness line set: `150744ec8822da6d746d4b4da0d5fe21a160de678310296021e1ea74b9f3a9b5`.
 
+## One script line changed after the verdict
+
+- **What failed.** The first launch (29 Nov 04:17 UTC) ended in one second on every pod, before any build: the script looked for the trainer crate beside itself, and the crate is one folder up. No arm started and no reading exists from it.
+- **The fix.** `CRATE_DIR` now points one folder up and the script stops with a `FATAL` line if `Cargo.toml` is not there. The shared block otherwise still equals the pilot's script line for line. `full/dispatch.sh` with the fix: `4dd3c2f6df951e4606a9277583dd4e50211df117af0e4e72aa02df3dfde83e4c`.
+- **Why neither check saw it.** The sheet review was told to skip the shared block as already reviewed, and the stubbed cases did not run the build step. The fix's test is the relaunch itself: the build, the host tests and both gates run on every pod before any arm.
+
 ## Test the launch script carries
 
 Seven stubbed cases, run on Wick (CPU only, bash 5.3) with a stand-in trainer:

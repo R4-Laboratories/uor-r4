@@ -7,7 +7,8 @@ set -euo pipefail
 # band codes 0 and 1 and with both vocabulary tables: 20 runs), then the two arms named on the
 # command line, one per GPU, on 685M unique TRAIN in five stages + 50M 4x-EOS SFT. The arm table
 # is below, next to `arm_params`. `none` leaves a GPU without an arm.
-# The build, audit and Gate 2 sections are the pilot's `../dispatch.sh`, line for line.
+# The build, audit and Gate 2 sections are the pilot's `../dispatch.sh`, line for line, but for
+# the path to the trainer crate.
 # Sealed `dev-test.*` is NEVER opened and is not on the pod.
 
 OUT_DIR="${1:?usage: dispatch.sh <OUT_DIR> <CORPUS_DIR> <HELDOUT_U16> <TOKENIZER_JSON> <M2_DIR> <ARM_GPU0> <ARM_GPU1>}"
@@ -26,7 +27,12 @@ fi
 
 export PATH="/usr/local/cuda/bin:$PATH"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CRATE_DIR="$SCRIPT_DIR/butterfly-v4"
+# The crate is one folder up from this script (the pilot's script sits beside it).
+CRATE_DIR="$(cd "$SCRIPT_DIR/../butterfly-v4" && pwd)"
+if [[ ! -f "$CRATE_DIR/Cargo.toml" ]]; then
+  echo "FATAL: trainer crate not found at $CRATE_DIR" >&2
+  exit 1
+fi
 # This script's own build folder: the stale-build delete below must never touch a folder another
 # session builds into, so an inherited CARGO_TARGET_DIR is not used.
 TARGET_DIR="${UOR_448_TARGET_DIR:-/workspace/claude-448-target}"
