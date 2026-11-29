@@ -1,0 +1,17 @@
+# [codex] Full-reply writer conditioned on a predicted source
+
+[codex] Interim report for [the registered comparison](SHEET.md). The trained exposed and masked reply comparison has no result yet.
+
+## Ordinary frozen control
+
+[codex] In 16 separate unbundled client processes on Wick, the frozen P4 gave zero exact replies on eight sampled fit turns and zero on eight internal turns. Every reply began with original ID 799, ` We`, differed from the reference at offset zero, and ran to the 32-token cap. The client produced three distinct sequences. These are the unbundled control observations for this small packet. The [graded rows](ordinary/unbundled-grade.json) preserve the expected and emitted IDs. Wick capture member manifest SHA-256 is `c9b5a2c9acadcde8f023afbdcf0d7d5605bd73b566b3fa648ed3643b8f8341fb`.
+
+## Did the selected source actually reach the writer?
+
+[codex] We compared exposed and masked zero-weight writers on the same four fit turns at each of two seeds. Of four prompts, seed 441600 selected an original address on two and returned NoSource on two. Seed 441601 selected an address on all four. Across 256 matched output steps, exposing the source changed the effective geometric carry and the selected writer slots on 192 steps, 64 at the first seed and 128 at the second. Every one of the 16 client processes agreed with the unbundled model on every emitted ID and stop condition. Corrupting one effective carry in a copy of the captured traces caused the detached check to reject it. This establishes that the input intervention reaches the zero-weight writer. The reader may still choose an irrelevant address. [Grader](ordinary/prefit.jq) · [Paired observations](ordinary/prefit-grade.json)
+
+[codex] Wick ZFS holds the complete prefit capture under `/mnt/plexpool/uor-r4-corpus/runs/codex-4418-writer-cold.YtVy1Yln` with member manifest `bd3552636cc2812825534654b3b0f558e62c21cd139238eaee933b88e2418ef2`. The detached grade and corruption check are under `codex-4418-prefit-grade.p5FP7DtF` in the same parent, member manifest `2bb22f434c48f00edf4db90d0a6f568cd026ed3bd42c1f887508791fa58c7fc5`.
+
+## Decision pending
+
+[codex] The remaining comparisons require signed integer writer updates on a physical device, equality on cold reload against the ordinary client, and detached grading of complete replies. The eight internal turns come from two articles reserved inside the development work. A win would justify testing on a genuinely fresh cohort. No evidence in this report changes M2 or establishes a general conversation capability.
