@@ -32,3 +32,5 @@
 ## Plain summary
 
 [codex] The ordinary user message contains every labeled address, but the 234 supported natural examples can be solved without distinguishing repeated occurrences of an answer token. The four duplicate cases require identifying which occurrence supplied the answer. We measure both.
+
+[codex] The sealed source-only packet assigned 32 entire articles (236 rows) to fitting and seven different articles (58 rows) to internal evaluation. The latter contains 17 pairs with two supported answers and 12 mixed pairs. All are from previously opened TRAIN. The four duplicate controls remain separate. The ordinary comparison has committed to the first two group hashes from each internal stratum, yielding six supported internal replies, two unsupported replies and four protected controls. The ordinary blind input SHA-256 is bca7430143999ed72f8a31318acdd99afce70f667dcd687d0f200bd846811dc1. [Packet receipt](packet/RECEIPT.json) · [Ordinary sample rule](ordinary/PRE-RUN.md)
