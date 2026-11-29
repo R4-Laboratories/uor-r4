@@ -15,3 +15,9 @@
 ## Decision pending
 
 [codex] The remaining comparisons require signed integer writer updates on a physical device, equality on cold reload against the ordinary client, and detached grading of complete replies. The eight internal turns come from two articles reserved inside the development work. A win would justify testing on a genuinely fresh cohort. No evidence in this report changes M2 or establishes a general conversation capability.
+
+## Where the reader pointed on the fit article
+
+[codex] After the prefit captures were sealed, we joined their original prompt IDs to the earlier annotated source interval. The supported question asks which term describes the contents of a haploid genome. Before the passage edit both readers picked the start of “Genome composition” at position 4, in the interval [4, 11). The modified passage names “Genome profiling”. Only tokens inside the old annotated phrase changed, so the corresponding new interval is [4, 10). Seed 441600 now chose position 69, outside that interval. Seed 441601 chose position 9, its final token. On the two unsupported prompts seed 441600 returned NoSource both times. Seed 441601 selected positions 83 and 82. All emitted openings remained the unmodified prior's ID 799. The original reference answer itself begins with ID 287 while the original source starts with ID 1155: a correct source address alone does not specify the first word of a useful reply.
+
+[codex] This is one previously opened fit article, observed at zero writer weights. No source labels entered training or serving in this check. The detached join verified identical original prefix IDs and declined to project the gold interval when a second edit was planted outside it. [Positions by wording and seed](ordinary/prefit-source.json) · [Detached join](ordinary/prefit-source.jq)
