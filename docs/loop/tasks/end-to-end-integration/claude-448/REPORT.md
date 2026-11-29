@@ -146,7 +146,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 | `fa`, bands on | `840, 849, 849, 834, 827, 815` |
 | `fv`, bands on | `840, 851, 847, 835, 824, 813` |
 | `fb`, bands on, eight layers | `840, 850, 852, 844, 839, 828, 817, 805` |
-| PENDING-XRAY-FB-FD | |
+| `fd`, bands on, eight layers | `840, 851, 852, 847, 837, 827, 815, 805` |
 
 After `64` shared answer tokens, two prompts that differ still leave the carry different in the banded arms (`1` to `4` per mille per layer) and identical in `f0` (`0` in every layer). So the prompt now survives in the state. The reply count did not follow.
 
@@ -158,9 +158,9 @@ After `64` shared answer tokens, two prompts that differ still leave the carry d
 | `fa` | `0` | `59` | `3` | `12` | `16` | `0` |
 | `fv` | `0` | `0` | `32` | `29` | `8` | `0` |
 | `fb` | `0` | `40` | `6` | `12` | `14` | `0` |
-| PENDING-XRAY-FB-FD | | | | | | |
+| `fd` | `0` | `0` | `32` | `28` | `7` | `0` |
 
-The head picks a token in two steps: one of `64` coarse cells, then one of `64` fine slots inside it. With the sorted table the model finds the cell about one time in five and then misses the slot. With the balanced table it never finds the cell, and finds the slot more often once the cell is given. The table moves the miss from one step to the other; neither table gets the token.
+The head picks a token in two steps: one of `64` coarse cells, then one of `64` fine slots inside it. With the sorted table the model finds the cell `40` to `59` times in `256` and then misses the slot. With the balanced table it finds the cell `0` times in both arms, and the slot `32` times once the cell is given. Both balanced-table arms read exactly `0` and `32`; this unit did not look into why, and no further X-ray is run (ORDER Amendment 4). The table moves the miss from one step to the other; neither table gets the token.
 
 **What the replies are.** The generated replies are generic openings (for example "**Resources** — ..."), while the wanted answer is a fact from the conversation (for example "basalt loggia."). The model writes a likely reply and does not read the fact.
 
@@ -168,14 +168,14 @@ The head picks a token in two steps: one of `64` coarse cells, then one of `64` 
 
 | Part zeroed | `f0` | `fa` | `fv` | `fb` | `fd` |
 |---|---|---|---|---|---|
-| S3 rotor | `3,780,831` | `4,278,860` | `4,214,055` | `4,358,777` | PENDING-XRAY-FB-FD |
-| ReGLU | `2,542,571` | `3,470,830` | `3,758,277` | `3,513,722` | |
-| Carry, each token | `1,441,621` | `1,431,202` | `1,472,290` | `1,513,060` | |
-| Fine head | `342,909` | `324,635` | `228,257` | `328,853` | |
-| Coarse head | `185,560` | `177,822` | `222,423` | `202,117` | |
-| PKM memory | `130,853` | `199,600` | `105,839` | `191,542` | |
+| S3 rotor | `3,780,831` | `4,278,860` | `4,214,055` | `4,358,777` | `4,165,388` |
+| ReGLU | `2,542,571` | `3,470,830` | `3,758,277` | `3,513,722` | `3,876,353` |
+| Carry, each token | `1,441,621` | `1,431,202` | `1,472,290` | `1,513,060` | `1,482,102` |
+| Fine head | `342,909` | `324,635` | `228,257` | `328,853` | `231,433` |
+| Coarse head | `185,560` | `177,822` | `222,423` | `202,117` | `211,924` |
+| PKM memory | `130,853` | `199,600` | `105,839` | `191,542` | `96,773` |
 
-The product-key memory carries the least of any part: `0.11` to `0.20` BPB.
+The product-key memory carries the least of any part: `0.10` to `0.20` BPB.
 
 ### Stage-3 files of the depth ladder (instrument, no fine-tune)
 
@@ -220,7 +220,11 @@ Each finished arm's CPU spot check is `0` diffs at every stage. Its M1 replay of
 - **`v4-xray`.** Tests `18` of `18` pass. Clippy over all targets with warnings denied exits `0`.
 - **Negative gates for the X-ray's band rule.** With the band shift removed at the weight-census site (line `267`), the test `activation_census_self_verifies_zero_diff_vs_step` fails. With it removed at the live-trace site (line `428`), the same test fails. The file was put back to the same hash and the `18` tests pass again.
 - **Fresh-context review of the X-ray's band change** (`219` diff lines, spec and diff only): APPROVE, with two low findings listed under "Still open".
-- PENDING-CHECKS
+- **Source read against §3.3.** [claude] The trainer's kernel file was read for hand loops of the kind §3.3 names. Two functions are dense loops over learned rows: `block_head_dots_64` (line `842`) and `block_pkm_head_route` (line `709`). The rest of the forward path was not read against §3.3 (Still open, item 9).
+- **Fresh-context review of the charter statements** (ORDER Amendment 4 and this report's §3.3 text against the kernel source; rule and text only): APPROVE with low findings. The cited lines, the per-token counts, the quotations and the byte-identity of both functions with the `antigravity-7` copy were confirmed. Two findings were accepted and fixed: the third head call in the evaluation kernel, and the ruling sentence in the first bullet. One was rejected: the cited note does say "one-run decision". The reviewer stopped at its context limit; [claude] then checked by hand what it had not read (which functions hold the `7` lines, the two `64` constants, and the history read of the shift mix).
+- **Report figures against the evidence files.** A read-only `jq` pass recomputes `126` table figures from `full/evidence/*.json` and finds each one printed in this report: `0` missing.
+- **Repo rules.** The harness rule check reads `383` rules with `0` errors. Its `350` warnings are about claims, branches, presence, old sheets and free disk; none is about a file of this unit. The harness test `the_real_repo_passes_the_ported_rules` passes (`1` of `1`).
+- **A second fresh-context review**, of this report's figures and claims at the head, is recorded on PR 198 as the review record.
 - **NOT_RUN at the head.** No GPU run: the trainer's GPU parity gate and kernel audit ran on each pod at the launch tree, which is the head's trainer tree. The final evaluation of arm `fc`. Gate 2.
 
 ## Skills used
