@@ -45,6 +45,17 @@ fn election_ranks(perm: &[u16], coarse: &[i32], fine: &[i32]) -> Vec<u16> {
     ranks
 }
 
+fn product_key_rectangle(slots: [u32; 4], sub_keys: u32) -> bool {
+    let [ab, ad, cb, cd] = slots.map(|slot| (slot / sub_keys, slot % sub_keys));
+    [ab, ad, cb, cd].iter().all(|&(a, _)| a < sub_keys)
+        && ab.0 == ad.0
+        && cb.0 == cd.0
+        && ab.1 == cb.1
+        && ad.1 == cd.1
+        && ab.0 != cb.0
+        && ab.1 != ad.1
+}
+
 pub(super) fn capture(
     model: &ButterflyV4Model,
     stock_cubin: &[u8],
@@ -94,6 +105,8 @@ pub(super) fn capture(
     let mut fine = stream.alloc_zeros::<i32>(count * VOCAB)?;
     let mut all_mass = stream.alloc_zeros::<u64>(count * VOCAB)?;
     let mut stock_fine = stream.alloc_zeros::<i32>(count * 2 * HEAD_WIDTH)?;
+    let pkm_width = cfg.layers * cfg.pkm_heads * 4;
+    let mut pkm_slots = stream.clone_htod(&vec![u32::MAX; count * pkm_width])?;
 
     let (loss_code, loss_param) = cfg.loss_kind.code();
     let loss_code = u32::from(loss_code);
@@ -142,9 +155,10 @@ pub(super) fn capture(
             args.arg(&mut coarse)
                 .arg(&mut fine)
                 .arg(&mut all_mass)
-                .arg(&mut stock_fine);
+                .arg(&mut stock_fine)
+                .arg(&mut pkm_slots);
         }
-        // The observer appends four output arrays to the stock ABI. Each block owns its
+        // The observer appends five output arrays to the stock ABI. Each block owns its
         // record's state and trace ranges. Both kernels reinitialize those ranges on entry.
         unsafe { args.launch(launch)? };
         Ok((
@@ -199,6 +213,7 @@ pub(super) fn capture(
     let fine = stream.clone_dtoh(&fine)?;
     let all_mass = stream.clone_dtoh(&all_mass)?;
     let stock_fine = stream.clone_dtoh(&stock_fine)?;
+    let pkm_slots = stream.clone_dtoh(&pkm_slots)?;
     stream.synchronize()?;
 
     prompts
@@ -244,6 +259,22 @@ pub(super) fn capture(
                     &format!("row {row} ID {id} mass differs from stock"),
                 )?;
             }
+            let pkm_slots_by_layer_head = pkm_slots[at(pkm_width)]
+                .chunks_exact(cfg.pkm_heads * 4)
+                .map(|layer| {
+                    layer
+                        .chunks_exact(4)
+                        .map(|head| {
+                            let slots: [u32; 4] = head.try_into()?;
+                            require(
+                                product_key_rectangle(slots, sub_keys),
+                                &format!("row {row} invalid or unwritten PKM slots"),
+                            )?;
+                            Ok(slots)
+                        })
+                        .collect::<Result<Vec<_>>>()
+                })
+                .collect::<Result<Vec<_>>>()?;
             Ok(Row {
                 id: prompt.id,
                 prefix_u16le_sha256: hash_words(prompt.prefix.iter().map(|id| id.to_le_bytes())),
@@ -267,6 +298,7 @@ pub(super) fn capture(
                 rank_by_original_id,
                 mass_q48_by_original_id,
                 canonical_sentinels,
+                pkm_slots_by_layer_head,
             })
         })
         .collect()
@@ -275,6 +307,14 @@ pub(super) fn capture(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validates_stock_cartesian_slot_order() {
+        assert!(product_key_rectangle([86, 84, 22, 20], 16));
+        assert!(!product_key_rectangle([86, 84, 20, 22], 16));
+        assert!(!product_key_rectangle([86, 86, 22, 22], 16));
+        assert!(!product_key_rectangle([u32::MAX; 4], 16));
+    }
 
     #[test]
     fn ranks_cell_before_fine_and_excludes_bos() {

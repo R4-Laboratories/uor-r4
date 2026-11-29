@@ -360,7 +360,7 @@ pub(super) fn grade(args: &[String]) -> Result<()> {
         .collect::<Result<_>>()?;
     require(
         plan.schema == "uor-r4.4404-question-probes/1"
-            && observed.schema == "uor-r4.4404-first-boundary-capture/1"
+            && observed.schema == "uor-r4.4404-first-boundary-capture/2"
             && tokenizer.encode(" ") == [u32::from(plan.space)]
             && observed
                 .vocab_perm

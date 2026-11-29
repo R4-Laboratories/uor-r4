@@ -39,6 +39,7 @@ mod device {
         rank_by_original_id: Vec<u16>,
         mass_q48_by_original_id: Vec<u64>,
         canonical_sentinels: [(u16, u64); 3],
+        pkm_slots_by_layer_head: Vec<Vec<[u32; 4]>>,
     }
 
     fn generate(stock: &str, output: &str) -> Result<()> {
@@ -47,6 +48,41 @@ mod device {
         let (operators, evaluator) = source
             .split_once("extern \"C\" __global__ void bfy_v4_eval_records_kernel(")
             .ok_or("stock evaluator not found")?;
+        let (_, pkm_and_rest) = operators
+            .split_once("__device__ void block_mhpkm_read_v4(")
+            .ok_or("stock PKM reader not found")?;
+        let (pkm_body, _) = pkm_and_rest
+            .split_once("\n}\n")
+            .ok_or("stock PKM reader end not found")?;
+        let pkm_abi = "int32_t* pkm_out";
+        let pkm_read = "        for (uint32_t j = tid; j < hd; j += bdim) {";
+        let pkm_call = "            block_mhpkm_read_v4(";
+        let pkm_call_tail = "                s_pkm_w,\n                s_buf4\n            );";
+        require(
+            pkm_body.matches(pkm_abi).count() == 1
+                && pkm_body.matches(pkm_read).count() == 1
+                && evaluator.matches(pkm_call).count() == 1
+                && evaluator.matches(pkm_call_tail).count() == 1,
+            "stock PKM observer anchors changed",
+        )?;
+        let pkm_body = pkm_body.replace(pkm_abi, "int32_t* pkm_out, uint32_t* observed_slots");
+        let pkm_hook = r#"        if (observed_slots != nullptr && tid == 0U) {
+            for (uint32_t k = 0U; k < (uint32_t)PKM_TOP_K; ++k) {
+                observed_slots[(size_t)mh * PKM_TOP_K + k] = s_slots[k];
+            }
+        }
+"#;
+        let pkm_body = pkm_body.replace(pkm_read, &format!("{pkm_hook}{pkm_read}"));
+        let evaluator = evaluator.replace(pkm_call, "            block_mhpkm_observe_v4(");
+        let evaluator = evaluator.replace(
+            pkm_call_tail,
+            r#"                s_pkm_w,
+                s_buf4,
+                t + 2U == rlen
+                    ? out_pkm_slots + (((size_t)r_idx * layers + l) * pkm_heads * PKM_TOP_K)
+                    : nullptr
+            );"#,
+        );
         let abi = "uint16_t* __restrict__ out_greedy_tok";
         let target = "            if (tid == 0U) {\n                scores_64_to_q24_probs_dev(s_f_scores, loss_code, loss_param, s_p_f);";
         let anchor = "                out_greedy_tok[roff + t + 1U] = vocab_inv[best_c * (uint32_t)HIER_FINE + best_f];\n            }\n            __syncthreads();";
@@ -62,7 +98,8 @@ mod device {
     int32_t* __restrict__ out_coarse,
     int32_t* __restrict__ out_fine,
     uint64_t* __restrict__ out_all_mass,
-    int32_t* __restrict__ out_stock_fine"#,
+    int32_t* __restrict__ out_stock_fine,
+    uint32_t* __restrict__ out_pkm_slots"#,
         );
         let target_hook = r#"            if (t + 2U == rlen) {
                 for (uint32_t f = tid; f < HIER_FINE; f += bdim) {
@@ -107,7 +144,7 @@ mod device {
             .open(output)?;
         write!(
             file,
-            "{operators}extern \"C\" __global__ void bfy_v4_observe_records_kernel({evaluator}"
+            "{operators}__device__ void block_mhpkm_observe_v4({pkm_body}\n}}\n\nextern \"C\" __global__ void bfy_v4_observe_records_kernel({evaluator}"
         )?;
         Ok(())
     }
@@ -183,7 +220,7 @@ mod device {
         observe::verify_gpu(&release.gpu_uuid)?;
         let rows = observe::capture(&model, &canonical, &observer, &prompts)?;
         let record = serde_json::json!({
-            "schema": "uor-r4.4404-first-boundary-capture/1",
+            "schema": "uor-r4.4404-first-boundary-capture/2",
             "condition": condition,
             "go_sha256": go_sha,
             "checkpoint_sha256": artifact_sha,

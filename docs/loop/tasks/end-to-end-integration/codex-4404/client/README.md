@@ -37,7 +37,7 @@ the same private target directory.
 cargo build --release --locked -p uor-r4-integer --bin uor-chat \
   --no-default-features --features butterfly-v4-client
 cargo build --release --locked --manifest-path \
-  docs/loop/tasks/end-to-end-integration/codex-4404/client/Cargo.toml
+  docs/loop/tasks/end-to-end-integration/codex-4404/client/Cargo.toml --bin v4-carry-client
 ```
 
 ## Run under the registered FIT and GO
@@ -56,3 +56,31 @@ with the archived 4403 unbanded D512 artifact and the same projection, first wit
 the sealed 4403 ordinary executable and then with the pinned ordinary executable.
 Compare the two resulting captures byte for byte. The guard uses the first two
 rows with the same generation cap and passes no reader option.
+
+## Independent PKM slot comparison
+
+Use a separate copy of the pinned portable sources and a separate build target.
+From that private source root, apply the minimal observation patch and compile
+only the diagnostic binary.
+
+```sh
+patch -p1 < docs/loop/tasks/end-to-end-integration/codex-4404/client/portable-pkm.patch
+cargo build --release --locked --manifest-path \
+  docs/loop/tasks/end-to-end-integration/codex-4404/client/Cargo.toml --bin pkm-route
+```
+
+After FIT and GO, compare the native read on every original-ID request with the
+corresponding device observer row.
+
+```sh
+pkm-route "$MODEL" "$MODEL_SHA" "$PREFIX_REQUESTS" "$REQUESTS_SHA" \
+  "$OBSERVER_JSONL" "$OBSERVER_SHA"
+```
+
+The patch reports the stock prepared operator's selection immediately before
+it reads each value row. Only the final consumed token is observed for each
+prefix. Each head reports its four original local slots as
+`a * 16 + b` in order `A0B0, A0B1, A1B0, A1B1`. The checker also compares the
+winner and both native recurrent fingerprints. It caches duplicated prefix
+requests without dropping any row checks. It measures route parity and has no
+effect on the ordinary or stock CUDA rollout.

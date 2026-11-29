@@ -6,6 +6,8 @@ The CUDA source is generated from the SHA-256-pinned Claude evaluator at `814b50
 
 Output retains original-ID indices. BOS gets a native raw fine score and rank 0 because it is ineligible. Rank 1 is the actual emitted ID. The complete order compares descending coarse score, ascending cell, descending fine score and ascending physical slot. Thus different cells never exchange priority based on their fine scores. The strongest third token for any supplied pair is the eligible smallest rank after excluding those two IDs. Q48 target masses are separately recorded as diagnostics. They do not determine election.
 
+Capture schema `uor-r4.4404-first-boundary-capture/2` adds `pkm_slots_by_layer_head`. Each row records the 6 layers × 8 heads × 4 selected value-row slots at the last consumed prefix token. The hook copies the stock reader's selected slots immediately before the value loads. In each head's distinct value bank, slot `a*16+b` addresses the row starting at `(head*256+slot)*head_dim` words from that layer's PKM value base. Order is `[A0B0,A0B1,A1B0,A1B1]`, with the two subkeys from each side in stock selection order. The unmodified CUDA kernel does not export the slots. Its stock parity checks cover emitted ID and carry and shift words. Independent portable route checks use the same four-slot order.
+
 ## Rebuild on Wick
 
 Populate a standalone staging tree. Use the workspace dependencies from the intended integration head, then overlay the native-vector crate and Claude implementation from their exact pinned commit.

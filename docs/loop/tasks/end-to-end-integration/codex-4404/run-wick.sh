@@ -51,8 +51,11 @@ for panel in primary crossover; do
     "$client" ordinary "$model" "$(pin "$arm")" "$tokenizer" "$proj" "$(sha "$proj")" 32 "$chat" "$base/ordinary"
     "$client" parity "$model" "$(pin "$arm")" "$tokenizer" "$proj" "$(sha "$proj")" 32 "$(path stock_cubin)" "$(pin stock_cubin)" "$base/ordinary/capture.jsonl" > "$base/stock-parity.json"
     "$observer" capture "${obsargs[@]}" "$base/observation.json"
+    jq -c '.rows[]|{id,prefix_u16le_sha256,winner,carry_i32le_sha256,shift_hist_i32le_sha256,pkm_slots_by_layer_head}' "$base/observation.json" > "$base/reads.jsonl"
+    "$(path portable)" "$model" "$(pin "$arm")" "$blind" "$(sha "$blind")" "$base/reads.jsonl" "$(sha "$base/reads.jsonl")" > "$base/read-parity.json"
     "$grade" grade "$tokenizer" "$proj" "$truth" "$probes" "$(sha "$probes")" "$base/observation.json" "$base/ordinary/capture.jsonl" > "$base/grade.json"
-    jq -e '.schema=="uor-r4.4404-question-grade/1"' "$base/grade.json" >/dev/null
+    jq -e --arg arm "$arm" --arg cp "$(pin "$arm")" '.schema=="uor-r4.4404-question-grade/1" and .condition==$arm and .checkpoint_sha256==$cp' "$base/grade.json" >/dev/null
+    jq -n --slurpfile observed "$base/observation.json" --slurpfile result "$base/grade.json" -f "$(path read_changes)" > "$base/read-changes.json"
   done
 done
 (cd "$out"; find . -type f ! -name members.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > members.sha256; sha256sum --strict --quiet -c members.sha256; sha256sum members.sha256 > SEALED)
