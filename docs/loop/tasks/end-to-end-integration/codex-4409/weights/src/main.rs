@@ -1,5 +1,6 @@
 //! Byte-level freeze contract for the sealed crossed-fact experiment.
 #![forbid(unsafe_code)]
+mod probe;
 use serde::Serialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -133,6 +134,7 @@ fn main() -> Result<()> {
     }
     let result = match (mode.as_str(), rest) {
         ("controls", []) => controls(&parent)?,
+        ("plant", [capture, pin, out]) => probe::plant(&parent, capture, pin, out)?,
         ("frozen" | "head" | "pkm", [child]) => audit(&parent, mode, &fs::read(child)?)?,
         _ => return Err("invalid arm or arguments".into()),
     };
