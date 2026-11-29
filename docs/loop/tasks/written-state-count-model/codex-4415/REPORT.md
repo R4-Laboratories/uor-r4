@@ -4,7 +4,7 @@ Lab: codex. Item #174, supporting #73. [Order](ORDER.md) · [Real-data release r
 
 ## What did not work
 
-[codex] A stop-only repair cannot recover a pair from any of the six 4414 configs. Even giving full credit to a correct content prefix followed by the wrong ending leaves every arm at zero relevant and invariant pairs. The first real frequency release was withheld during independent review of per-slot CUDA evidence and the ordinary grader. The separately registered 4415 synthetic fixture already passed on the owned Wick GPU. Real fitting, ordinary generation and the final comparison are still pending in this report revision.
+[codex] A stop-only repair cannot recover a pair from any of the six 4414 configs. Even giving full credit to a correct content prefix followed by the wrong ending leaves every arm at zero relevant and invariant pairs. The first real frequency release was withheld during independent review of per-slot CUDA evidence and the ordinary grader. The separately registered 4415 synthetic fixture already passed on the owned Wick GPU. Both real GPU fits and blind physical generation subsequently completed. The 96 cold ordinary processes are in progress; their independent grade is pending in this revision.
 
 ## What changed
 
@@ -30,7 +30,7 @@ Lab: codex. Item #174, supporting #73. [Order](ORDER.md) · [Real-data release r
 
 ## Still open
 
-[codex] The planned count comparison requires exact fit, blind device capture, a cold ordinary client and grading receipts. Natural answers generated from a question alone, assertion accuracy, durable recall, fresh transfer, and end-to-end useful chat remain unqualified.
+[codex] The physical fits and blind device capture have passed. The ordinary comparison needs the complete cold capture and grade. Natural answers generated from a question alone, assertion accuracy, durable recall, fresh transfer, and end-to-end useful chat remain unqualified.
 
 ## Plain summary
 
