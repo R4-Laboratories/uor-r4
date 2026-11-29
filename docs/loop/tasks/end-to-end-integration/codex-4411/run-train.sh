@@ -32,6 +32,8 @@ trainer=$(path trainer)
 parent=$(path parent)
 "$trainer" preflight "$(path aligned)" "$(pin aligned)" "$(path exchanged)" "$(pin exchanged)" > "$out/preflight.json"
 cmp "$out/preflight.json" "$(path preflight)"
+jq -e '.supervised_ids_per_epoch==654 and .steps==768 and .checked_target_exchange' "$out/preflight.json" >/dev/null
+sha256sum --strict --quiet -c "$(path source_build_members)"
 expected=$(jq -er '.supervised_ids_per_epoch*32' "$out/preflight.json")
 for arm in frozen write query joint exchanged; do
     dir="$out/$arm"

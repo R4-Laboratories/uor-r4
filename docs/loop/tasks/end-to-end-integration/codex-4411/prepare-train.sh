@@ -21,9 +21,31 @@ for name in client chat stock tokenizer capture observer portable parent stock_s
     add "$name" "$file"
 done
 add previous_go "$prev"
+add unit_sources "$stage/registered-source.tar"
+add stock_source "$stage/crates/uor-r4-native-vector/src/butterfly_rotor_v4.rs"
+add source_build_members "$stage/source-build-members.sha256"
+sha256sum --strict --quiet -c "$stage/source-build-members.sha256"
 trainer="$stage/target/release/v4-recurrent-transfer"
 add trainer "$trainer"; add panel "$panel"; add controls "$controls"
 add first_editor "$editor"; add second_editor "$independent"
+reviews=$(dirname "$editor")
+supply=$(dirname "$reviews")/TRAIN-SEALED-v1
+add concordance "$reviews/concordance.json"
+add source_train "$supply/train.jsonl"; add source_members "$supply/members.sha256"; add source_seal "$supply/SEALED"
+add train_input "$stage/train-input-receipt-v1.json"
+add packet_members "$packet/members.sha256"; add packet_seal "$packet/SEALED"
+add matched_tapes "$stage/train-packet-matched-v1.json"
+add finite_ordinary "$stage/client-finite.PK13iSas/result.json"
+add finite_ordinary_probes "$stage/client-finite.PK13iSas/probes.jsonl"
+add finite_ordinary_projection "$stage/client-finite.PK13iSas/projection.json"
+add finite_ordinary_device "$stage/client-finite.PK13iSas/trace.jsonl"
+add finite_ordinary_capture "$stage/client-finite.PK13iSas/ordinary/capture.jsonl"
+add finite_model "$stage/finite-v1/joint/checkpoint.bin"
+(cd "$supply"; sha256sum --strict --quiet -c members.sha256)
+(cd "$packet"; sha256sum --strict --quiet -c members.sha256)
+jq -e --arg source "$(sha "$supply/train.jsonl")" --arg packet "$(sha "$packet/members.sha256")" '
+    .source_sha256==$source and .packet_members_sha256==$packet and .matched_exposure.supervised_original_ids==654
+    and .matched_exposure.same_prompt_identities_and_exact_complete_target_exchange' "$stage/train-input-receipt-v1.json" >/dev/null
 [[ $(sha "$editor") != "$(sha "$independent")" ]]
 for name in projection truth census aligned exchanged; do
     ext=json; [[ $name != aligned && $name != exchanged ]] || ext=jsonl
@@ -41,7 +63,7 @@ jq -c '.rows[]|{id,prefix}' "$packet/projection.json" > "$release/probes.jsonl"
 [[ $(wc -l < "$release/probes.jsonl") == 96 ]]
 add probes "$release/probes.jsonl"
 "$trainer" preflight "$packet/aligned.jsonl" "$(sha "$packet/aligned.jsonl")" "$packet/exchanged.jsonl" "$(sha "$packet/exchanged.jsonl")" > "$release/preflight.json"
-jq -e '.steps==768 and .groups==24 and .checked_target_exchange' "$release/preflight.json" >/dev/null
+jq -e '.steps==768 and .groups==24 and .supervised_ids_per_epoch==654 and .checked_target_exchange' "$release/preflight.json" >/dev/null
 add preflight "$release/preflight.json"
 jq -s '{schema:"uor-r4.4411-train-go/1",cohort:"train",groups:24,epochs:32,gpu:"GPU-7c813ad0-2151-bb1d-5efb-a3340b9a6a41",pins:from_entries}' "$release/pins.jsonl" > "$release/GO.json"
 sha256sum "$release/GO.json"
