@@ -45,3 +45,7 @@
 [codex] The next weight experiment should establish that changing upstream evidence changes which answer the native writer emits. First qualify an authentic paired TRAIN panel with different answer IDs, a shared question, and a genuine shared suffix or measured identical count keys. Cross the requested person with the asserted fact and include an unsupported case. Score the correct source and first answer ID against the strongest rival across the full candidate field, then grade self-fed replies through EOS. The existing 89 pairs share only 16–46 trailing IDs. They qualify a measured comparison on those distances. The strongest structural comparison needs 64 identical IDs. [TRAIN suffix census](evidence/train-pair-suffixes.json)
 
 [codex] This cohort is historical. It contains no eligible same-question, different-answer pair. Useful open-ended dialogue, held-out paired source choice, calibrated abstention, durable recall and reasoning on a normal laptop or in a browser each require their own evidence.
+
+## Plain summary
+
+[codex] We gave the two models the same amount of storage and asked each one to answer the same conversations without help after it started writing. Both usually began with a space, and neither finished a correct answer. Putting a longer stretch of preceding words into a lookup table moved the first mistake by one token on one conversation. The next training test needs two conversations with the same question and different earlier facts, so that giving the right answer to both requires reading the evidence.
