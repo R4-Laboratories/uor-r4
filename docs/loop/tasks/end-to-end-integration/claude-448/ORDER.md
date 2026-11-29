@@ -34,3 +34,11 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 - **Cancel probe:** stop before the GPU run if any FD adjoint or parity test fails, or if band code `0` changes any saved-model output.
 - **Stop list:** never open `dev-test.*`; no float, squashing, matmul or CUDA `/`; never touch another session's GPU job on Wick.
 - **Not in this unit:** vocabulary re-permutation and moving PKM budget into depth. One change per run keeps the comparison readable.
+
+## Amendment 1 (29 Nov 2026 UTC, [claude] decision review)
+
+- **Owner's words in chat, verbatim:** "you may rent vast gpu's if you need as much as you need to complete this work".
+- **Compute.** The long run moves from the Wick 4090 to one Vast `2 x RTX 5090` pod, the control's hardware. Wick alone would take about `10` hours for one arm and Codex uses that card at intervals. Wick keeps the free pre-flight: the real `nvcc` build and the compiled-kernel audit.
+- **Second arm.** Arm A is the planned one: `D=1024 L=6 H=8 sk=16` with bands. Arm B adds the handoff's depth fix on top of A: `D=1024 L=8 H=8 sk=8` with bands. The `antigravity-8` X-ray is the reason: zeroing the PKM block costs `0.107` BPB on `E1_all`, zeroing `ReGLU` costs `1.81` and zeroing the `S³` block `3.27`. B is `20,047,940` B against the control's `21,734,468` B and decodes at `1,388` tokens/s at initialization on one M1 core. The ladder stays one change per step: control, then A (bands), then B (bands and depth).
+- **Replay check added.** Before Arm B starts, the pod runs the control's exact command with band code `0` and must reproduce the control's own stage-0 line and step-100 loss from its saved log.
+- **Still not in this unit:** vocabulary re-permutation.

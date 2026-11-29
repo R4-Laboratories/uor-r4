@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Gate 1 `UORBFY04` `ReGLU` Bilinear FFN, `8`-Head PKM, Untied Dual-Head, Carry-Preserving
-# `seq_len=512` & `D=512 L=10` vs `D=1024 L=6` (`antigravity-7`).
-# Runs host unit tests, AOT sm_<CC> release build, Gate 1 (exact embedded cubin PTX/SASS +
-# static smem <= 48 KB audit), Gate 2 (0-diff GPU-vs-CPU parity across 5 V4 configs including
-# D=1024, multi-chunk carry carryover, mid-stream & t==0 BOS reset, 4x-EOS SFT & Prepared),
-# and parallel 2x RTX 5090 equal-budget width-vs-depth run on 200M unique TRAIN + 50M 4x-EOS SFT.
-# Sealed `dev-test.*` is NEVER opened.
+# `UORBFY04` carry retention bands (`claude-448`), two arms on a 2 x RTX 5090 pod.
+# Runs host unit tests, the AOT sm_<CC> release build, Gate 1 (embedded cubin PTX/SASS and
+# static smem <= 48 KB audit), Gate 2 (0-diff GPU-vs-CPU parity on 5 V4 configs, each with
+# band codes 0 and 1), then both arms in parallel on 200M unique TRAIN + 50M 4x-EOS SFT:
+#   Arm A (GPU 0): D=1024 L=6 H=8 sk=16 with bands (the saved control shape, one change).
+#   Arm B (GPU 1): D=1024 L=8 H=8 sk=8 with bands (PKM budget moved into depth).
+# The control is the saved `antigravity-7` Arm 2 file; it is not retrained.
+# Sealed `dev-test.*` is NEVER opened and is not on the pod.
 
 OUT_DIR="${1:?usage: dispatch.sh <OUT_DIR> <CORPUS_DIR> <HELDOUT_U16> <TOKENIZER_JSON> <M2_DIR>}"
 CORPUS_DIR="${2:?missing CORPUS_DIR}"
@@ -176,49 +177,104 @@ if not int_pass:
     sys.exit(1)
 PY
 
+if [[ "${UOR_448_STOP_AFTER:-}" == "gate1" ]]; then
+  echo "STOPPED_AFTER_GATE1: $OUT_DIR"
+  exit 0
+fi
+
 # ---------------------------------------------------------------------------
-# Gate 2: Finite Pure-Int GPU-vs-CPU Exact Parity (`0` diffs across 5 V4 configs)
+# Gate 2: Finite Pure-Int GPU-vs-CPU Exact Parity (`0` diffs, 5 V4 configs x band codes 0 and 1)
 # ---------------------------------------------------------------------------
 echo "=== Gate 2: Finite GPU-vs-CPU Exact Parity (UORBFY04 D=32/64/256/512/1024 + carry + BOS + 4x-EOS) ==="
 CUDA_VISIBLE_DEVICES=0 "$BIN" finite --out "$OUT_DIR/evidence/finite.json"
 
+if [[ "${UOR_448_STOP_AFTER:-}" == "gate2" ]]; then
+  echo "STOPPED_AFTER_GATE2: $OUT_DIR"
+  exit 0
+fi
+
 # ---------------------------------------------------------------------------
-# Gate 3: Equal-Budget Width vs Depth Dual-Arm `UORBFY04` Run on 200M Unique TRAIN + 50M SFT
-# Arm 1 (GPU 0): D=512 L=10 ReGLU4 H=8 sk=32 (20.40 MB)
-# Arm 2 (GPU 1): D=1024 L=6 ReGLU4 H=8 sk=16 (21.73 MB)
+# Run: two banded arms, 200M unique TRAIN + 50M SFT each, same data, seed and schedule
+# Arm A (GPU 0): D=1024 L=6 ReGLU4 H=8 sk=16 band 1 (21,734,468 B)
+# Arm B (GPU 1): D=1024 L=8 ReGLU4 H=8 sk=8 band 1 (20,047,940 B)
 # ---------------------------------------------------------------------------
 N_GPUS="$(nvidia-smi -L | wc -l | tr -d '[:space:]')"
-echo "=== Detected $N_GPUS GPU(s) for 2-arm UORBFY04 antigravity-7 run ==="
+echo "=== Detected $N_GPUS GPU(s) for 2-arm UORBFY04 claude-448 run ==="
 
-run_arm1() {
-  echo "=== [GPU 0] Arm 1: v4_d512_l10_reglu4_h8sk32 (20.40 MB, 200M unique TRAIN + 50M 4x-EOS SFT) ==="
+run_arm_a() {
+  echo "=== [GPU 0] Arm A: v4_d1024_l6_reglu4_h8sk16_band1 (bands, 200M unique TRAIN + 50M 4x-EOS SFT) ==="
   CUDA_VISIBLE_DEVICES=0 "$BIN" train-int \
     --corpus-dir "$CORPUS_DIR" --heldout "$HELDOUT_U16" --tokenizer "$TOKENIZER_JSON" --m2-dir "$M2_DIR" \
-    --dim 512 --layers 10 --reglu-branches 4 --pkm-heads 8 --pkm-sub-keys 32 \
+    --dim 1024 --layers 6 --reglu-branches 4 --pkm-heads 8 --pkm-sub-keys 16 --carry-band 1 \
     --loss-k 64 --pretrain-tokens 200000000 --pretrain-stages 2 --sft-tokens 50000000 --sft-eos-shift 2 \
     --batch 192 --seq-len 512 --lr-q8 8192 --wd-shift 20 --eps 16 --seed 20261128 \
-    --out-ckpt "$OUT_DIR/artifacts/v4_d512_l10_reglu4_h8sk32.uorbfy04" \
-    --out-replay "$OUT_DIR/evidence/v4_d512_l10_reglu4_h8sk32_replay_fixture.json" \
-    --out-report "$OUT_DIR/evidence/v4_d512_l10_reglu4_h8sk32_report.json"
+    --out-ckpt "$OUT_DIR/artifacts/v4_d1024_l6_reglu4_h8sk16_band1.uorbfy04" \
+    --out-replay "$OUT_DIR/evidence/v4_d1024_l6_reglu4_h8sk16_band1_replay_fixture.json" \
+    --out-report "$OUT_DIR/evidence/v4_d1024_l6_reglu4_h8sk16_band1_report.json"
 }
 
-run_arm2() {
+run_arm_b() {
   local DEV="$1"
-  echo "=== [GPU $DEV] Arm 2: v4_d1024_l6_reglu4_h8sk16 (21.73 MB, 200M unique TRAIN + 50M 4x-EOS SFT) ==="
+  echo "=== [GPU $DEV] Arm B: v4_d1024_l8_reglu4_h8sk8_band1 (bands + depth, 200M unique TRAIN + 50M 4x-EOS SFT) ==="
   CUDA_VISIBLE_DEVICES="$DEV" "$BIN" train-int \
     --corpus-dir "$CORPUS_DIR" --heldout "$HELDOUT_U16" --tokenizer "$TOKENIZER_JSON" --m2-dir "$M2_DIR" \
-    --dim 1024 --layers 6 --reglu-branches 4 --pkm-heads 8 --pkm-sub-keys 16 \
+    --dim 1024 --layers 8 --reglu-branches 4 --pkm-heads 8 --pkm-sub-keys 8 --carry-band 1 \
     --loss-k 64 --pretrain-tokens 200000000 --pretrain-stages 2 --sft-tokens 50000000 --sft-eos-shift 2 \
     --batch 192 --seq-len 512 --lr-q8 8192 --wd-shift 20 --eps 16 --seed 20261128 \
-    --out-ckpt "$OUT_DIR/artifacts/v4_d1024_l6_reglu4_h8sk16.uorbfy04" \
-    --out-replay "$OUT_DIR/evidence/v4_d1024_l6_reglu4_h8sk16_replay_fixture.json" \
-    --out-report "$OUT_DIR/evidence/v4_d1024_l6_reglu4_h8sk16_report.json"
+    --out-ckpt "$OUT_DIR/artifacts/v4_d1024_l8_reglu4_h8sk8_band1.uorbfy04" \
+    --out-replay "$OUT_DIR/evidence/v4_d1024_l8_reglu4_h8sk8_band1_replay_fixture.json" \
+    --out-report "$OUT_DIR/evidence/v4_d1024_l8_reglu4_h8sk8_band1_report.json"
+}
+
+# Band-off replay prefix: the control's exact command (band code 0) must print the control's
+# own stage-0 line and its step-100 loss, taken from the saved `antigravity-7` Arm 2 log.
+# It proves on the real model and data that band code 0 changes nothing. Fail-closed.
+EXPECT_STAGE0='[v4 stage 0] chat-v0-p2=4920893 E1_all=7362138 E1_nov=4675180 params=10863104 bytes=21734468 D=1024 L=6 ReGLU=4 H=8 sk=16'
+EXPECT_STEP100='100/1013 gstep=100] win_loss_q15=1154802 st_loss_q15=1154802 '
+
+run_band0_prefix() {
+  local DEV="$1"
+  local LOG="$OUT_DIR/evidence/band0_prefix.log"
+  mkdir -p "$OUT_DIR/prefix"
+  echo "=== [GPU $DEV] Band-off replay prefix: control command, stopped after its step-100 line ==="
+  CUDA_VISIBLE_DEVICES="$DEV" "$BIN" train-int \
+    --corpus-dir "$CORPUS_DIR" --heldout "$HELDOUT_U16" --tokenizer "$TOKENIZER_JSON" --m2-dir "$M2_DIR" \
+    --dim 1024 --layers 6 --reglu-branches 4 --pkm-heads 8 --pkm-sub-keys 16 --carry-band 0 \
+    --loss-k 64 --pretrain-tokens 200000000 --pretrain-stages 2 --sft-tokens 50000000 --sft-eos-shift 2 \
+    --batch 192 --seq-len 512 --lr-q8 8192 --wd-shift 20 --eps 16 --seed 20261128 \
+    --out-ckpt "$OUT_DIR/prefix/unused.uorbfy04" \
+    --out-report "$OUT_DIR/prefix/unused_report.json" > "$LOG" 2>&1 &
+  local PFX_PID=$!
+  until grep -q 'gstep=100\]' "$LOG"; do
+    if ! kill -0 "$PFX_PID" 2>/dev/null; then
+      echo "FATAL: band-off prefix exited before step 100" >&2
+      tail -n 20 "$LOG" >&2
+      return 1
+    fi
+    sleep 15
+  done
+  kill "$PFX_PID" 2>/dev/null || true
+  wait "$PFX_PID" 2>/dev/null || true
+  rm -rf "$OUT_DIR/prefix"
+  if grep -F -q -- "$EXPECT_STAGE0" "$LOG" && grep -F -q -- "$EXPECT_STEP100" "$LOG"; then
+    echo "BAND0_PREFIX_MATCH: stage-0 line and step-100 loss equal the saved control log"
+    return 0
+  fi
+  echo "FATAL: band-off prefix differs from the saved control log" >&2
+  cat "$LOG" >&2
+  return 1
 }
 
 if [[ "$N_GPUS" -ge 2 ]]; then
-  run_arm1 > "$OUT_DIR/gpu0.log" 2>&1 &
+  run_arm_a > "$OUT_DIR/gpu0.log" 2>&1 &
   PID0=$!
-  run_arm2 1 > "$OUT_DIR/gpu1.log" 2>&1 &
+  if ! run_band0_prefix 1; then
+    pkill -P "$PID0" 2>/dev/null || true
+    kill "$PID0" 2>/dev/null || true
+    wait "$PID0" 2>/dev/null || true
+    exit 1
+  fi
+  run_arm_b 1 > "$OUT_DIR/gpu1.log" 2>&1 &
   PID1=$!
   FAIL=0
   wait "$PID0" || FAIL=1
@@ -232,8 +288,9 @@ if [[ "$N_GPUS" -ge 2 ]]; then
     exit 1
   fi
 else
-  run_arm1
-  run_arm2 0
+  run_band0_prefix 0
+  run_arm_a
+  run_arm_b 0
 fi
 
 # ---------------------------------------------------------------------------
@@ -245,13 +302,14 @@ echo "=== Sealing receipts.sha256 ==="
   sha256sum \
     evidence/finite.json \
     evidence/gate1_audit.json \
-    evidence/v4_d512_l10_reglu4_h8sk32_replay_fixture.json \
-    evidence/v4_d512_l10_reglu4_h8sk32_report.json \
-    evidence/v4_d1024_l6_reglu4_h8sk16_replay_fixture.json \
-    evidence/v4_d1024_l6_reglu4_h8sk16_report.json \
-    artifacts/v4_d512_l10_reglu4_h8sk32.uorbfy04 \
-    artifacts/v4_d1024_l6_reglu4_h8sk16.uorbfy04 \
+    evidence/band0_prefix.log \
+    evidence/v4_d1024_l6_reglu4_h8sk16_band1_replay_fixture.json \
+    evidence/v4_d1024_l6_reglu4_h8sk16_band1_report.json \
+    evidence/v4_d1024_l8_reglu4_h8sk8_band1_replay_fixture.json \
+    evidence/v4_d1024_l8_reglu4_h8sk8_band1_report.json \
+    artifacts/v4_d1024_l6_reglu4_h8sk16_band1.uorbfy04 \
+    artifacts/v4_d1024_l8_reglu4_h8sk8_band1.uorbfy04 \
     > receipts.sha256
   sha256sum -c receipts.sha256
 )
-echo "GATE1_V4_COMPLETE: $OUT_DIR"
+echo "CLAUDE_448_COMPLETE: $OUT_DIR"
