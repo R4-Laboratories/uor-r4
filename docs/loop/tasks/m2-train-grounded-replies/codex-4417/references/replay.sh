@@ -38,3 +38,20 @@ jq -c '.[]|select(.split=="internal")|{case_id,variant,messages}' "$out/admitted
 jq -c '.[]|select(.split=="internal")|{case_id,variant,supported,reference,pair}' "$out/admitted.json" > "$out/internal-detached-truth.jsonl"
 for file in admitted.json writer.fit.jsonl internal-packet-input.jsonl internal-detached-truth.jsonl; do cmp "$out/$file" "$data/$file"; done
 printf 'Reproduced literal input/target split and checks at %s\n' "$out"
+final=$runs/codex-4417-invariant-final.zFTFSoGO
+final_vote=$runs/codex-4417-invariant-final-adjudication.TW2iWt80/adjudication.jsonl
+sha256sum --strict --status -c <<SUM
+80baf9b592fe82eb6ba15c8668c06b7eaaac8dea56963a20bca6e4a8fbe3a567  $data/members.sha256
+e7dc14792aa4e3c1ddcc899aba22404d624b6e896dda522391b4580d791bc565  $final/members.sha256
+76acd11742f9cd087fed40814fbe07d1029835cdf95dcf75024f5c6b9e9694c2  $final_vote
+SUM
+(cd "$final" && sha256sum --strict --status -c members.sha256)
+jq -es 'length==11 and (map(.id)|unique|length)==11 and all(.[];.both_adequate==true)' "$final_vote" >/dev/null
+jq -en --slurpfile rows "$out/admitted.json" --rawfile terms "$final/common-qualified.tsv" -f "$here/common.jq" > "$out/writer.json"
+cmp "$out/writer.json" "$final/writer.json"
+jq -c '.[]|select(.split=="fit")|{case_id,variant,messages,reference,supported}' "$out/writer.json" > "$out/final-fit.jsonl"
+jq -c '.[]|select(.split=="internal")|{case_id,variant,reference,supported,pair}' "$out/writer.json" > "$out/final-internal-truth.jsonl"
+cmp "$out/final-fit.jsonl" "$final/writer.fit.jsonl"
+cmp "$out/internal-packet-input.jsonl" "$final/writer.internal-input.jsonl"
+cmp "$out/final-internal-truth.jsonl" "$final/writer.internal-truth.jsonl"
+printf 'Reproduced final 36 fit and eight internal records and invariant adjudication.\n'
