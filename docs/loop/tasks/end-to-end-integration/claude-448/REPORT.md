@@ -2,13 +2,11 @@
 
 Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end-integration.md). References #176 and #24.
 
-**Draft.** [claude] Arm `fd` is still training. Every field marked `PENDING` waits for it; this line goes when they are filled.
-
 - **Charter, read first.** [claude] The model this unit trained runs two hand-written dense loops, in its output head and in its memory route. CHARTER §3.3 bans dense matrix multiplication "including wrappers and hand loops". [codex] found the loops on 29 November 2026, while this unit's last arm was training. **Every result below is diagnostic only**: none supports a milestone, a Gate 1 qualification or a mechanism claim (ORDER Amendment 4).
 - **What this unit is.** [claude] The second step of the `antigravity` handoff of 28 November 2026: train the three fixes its X-ray pointed to, under a pre-registered sheet with a non-author fitness review, and read them against the five Gate 1 bars. The fixes are multi-timescale carry retention (octave bands), the frequency-balanced vocabulary table, and the memory budget moved into depth (`L=8` and `L=10` at `D=1024`).
 - **Two runs.** [claude] A pilot of two arms on `250M` tokens ([sheet](SHEET.md)), and a full-`TRAIN` run of six arms on `735M` tokens each ([sheet](full/SHEET.md)). One seed per arm (`20261128`).
 - **Result in one line.** [claude] No arm clears Gate 1. Every finished arm gives `0` of `256` complete correct replies on `m2-fresh256`, as do both of its controls. The M2 headline does not move. The one-shot sealed `DEV-test` read (Gate 2) was not run, and `dev-test.*` was never opened or copied to a pod.
-- **Compute.** [claude] Five Vast.ai pods, each `2 x RTX 5090`, PENDING-COST. Caps were lifted by the owner for this push (ORDER Amendment 2). `0` pods are up at the head.
+- **Compute.** [claude] Five Vast.ai pods, each `2 x RTX 5090`: `51.1` pod-hours in all, about `$108.59` at the listed rates of `$2.05` to `$2.16` per pod-hour (compute ledger, start to delete). Caps were lifted by the owner for this push (ORDER Amendment 2). `0` pods are up at the head.
 
 ## What did not work
 
@@ -22,20 +20,21 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 - **Consequence.** Every result of this unit is diagnostic only. Whether the loops break §3.3 is the owner's ruling; until then [claude] treats them as inside the ban. The owner let arm `fd` finish, in these words: "Finish as diagnostic". That is a decision for one arm and not a ruling on §3.3.
 - **The handoff's goal is closed for this model as it is.** A Gate 1 pass or a sealed read with this model would rest on this head and this memory route.
 
-1. **Gate 1 is not passed.** [claude] Three of the five bars fail on every finished arm; the table under "Measurements" has the numbers. The best `chat-v0-p2` is PENDING-BEST against a bar of `1,600,000`. The best `E1_nov` is PENDING-BEST against a bar of `1,717,007`. `E2` passes on no arm. Only the speed bar and the size bar are met.
-2. **Replies did not move.** [claude] `E3` is `0` of `256` on all PENDING-N finished arms of the full run and on both pilot arms, with `0` on the no-memory control and `0` on the role-swapped control. This count is the M2 headline measure for this model family, and it is where it was before the unit.
+1. **Gate 1 is not passed.** [claude] Three of the five bars fail on every finished arm; the table under "Measurements" has the numbers. The best `chat-v0-p2` is `1,862,296` (arm `f0`) against a bar of `1,600,000`. The best `E1_nov` is `2,026,873` (arm `f0`) against a bar of `1,717,007`. `E2` passes on no arm. Only the speed bar and the size bar are met.
+2. **Replies did not move.** [claude] `E3` is `0` of `256` on all five finished arms of the full run and on both pilot arms, with `0` on the no-memory control and `0` on the role-swapped control. This count is the M2 headline measure for this model family, and it is where it was before the unit.
 3. **No fix shows a measurable gain at one seed.** [claude] The sheet calls a difference measurable when two arms differ by at least `50,000` micro-BPB on both `chat-v0-p2` and `E1_all`, or when replies beat their controls. No pair meets that.
    - Bands (`fa` against `f0`): the banded arm is higher (worse) by `28,750` and `43,093`.
-   - Balanced table (`fv` against `fa`): `+4,138` and `-4,596`. PENDING-FD-PAIR
+   - Balanced table, six layers (`fv` against `fa`): `+4,138` and `-4,596`.
+   - Balanced table, eight layers (`fd` against `fb`): `+3,964` and `+4,061`.
    - Memory moved into depth (`fb` against `fa`): the eight-layer arm is lower by `13,203` and `29,496`, both under `50,000`.
    - Depth `10` (`fc` against `fb`): no reading, see item 5.
-4. **The arm with no fix has the lowest losses of the six-layer arms.** [claude] `f0` (bands off, sorted table) ends at `1,862,296` / `2,017,882` / `2,026,873` on `chat-v0-p2` / `E1_all` / `E1_nov`. Under the sheet's tie rule it is the arm carried forward. PENDING-CARRY
+4. **The arm with no fix has the lowest losses of the five finished arms.** [claude] `f0` (bands off, sorted table) ends at `1,862,296` / `2,017,882` / `2,026,873` on `chat-v0-p2` / `E1_all` / `E1_nov`. It is lowest on all three columns. Under the sheet's tie rule (equal replies, then lower `chat-v0-p2`) it is the arm carried forward. The sheet's unlock for letter (d), that this file becomes the track's base model for work on reply formation, is not taken: the model's head and memory route are under the §3.3 question (ORDER Amendment 4).
 5. **Arm `fc` (ten layers) was stopped by the owner and has no result.** [claude] The sheet says no arm is stopped early on a reading. This stop was made on stage readings, by the owner, and is a departure from the sheet for this one arm (ORDER Amendment 3 has the owner's words). `fc` is recorded as stopped by owner decision, not classified: it is neither an instrument failure nor a negative for ten layers. The "Depth `10`" comparison stays unanswered.
 6. **Both pilot arms read (e) `NO_PROGRESS`** under the pilot sheet. [claude] Neither reached the shuffled-prompt bound of `9,904` (`3,927` and `4,303`) nor `chat-v0-p2 <= 1,987,447` (`2,048,961` and `2,037,667`).
 7. **Letter (d) is a proxy.** [claude] The finished full-run arms read (d) `LOSS_BAR_REACHED`. That letter rests on loss thresholds and moves no milestone headline.
 8. **One seed per arm.** [claude] No noise band was measured inside this run. Differences under the sheet's `50,000` are not interpreted here.
 9. **The backward pass is an approximate gradient.** [claude] Known before the run and written in the pilot sheet: in a `32`-wide test model, single gate-bias gradients agree in sign with a finite difference about `98%` of the time without bands and `87` to `92%` with them. The banded arms were trained with that gradient. Whether it costs the banded arms part of their loss gap to `f0` was not measured.
-10. **M1 speeds were read under a changing laptop load.** [claude] The seven-run medians were taken at load averages from `2.6` to `4.5`. `f0` and `fa` are the same shape and read `1,770` and `1,927` tokens/s, so a gap of about `9%` between arms is load, not model. Every arm is far above the `1,000` bar; no finer claim is made.
+10. **M1 speeds were read under a changing laptop load.** [claude] The seven-run medians were taken at one-minute load averages from `2.6` to `6.6`; the two eight-layer arms were read at the high end (`5.5` to `6.6`). `f0` and `fa` are the same shape and read `1,770` and `1,927` tokens/s, so a gap of about `9%` between arms is load, not model. The two eight-layer arms, also one shape, read `1,417` and `1,332`. Every arm is far above the `1,000` bar; no finer claim is made.
 11. **The vocabulary table depends on how many tokens the run reads.** [claude] It is built from the tokens of the run's own budget, so the untrained (stage-0) numbers of a `63M`-token probe and of the `252M`-token pilot differ (`chat-v0-p2` `4,874,256` against `4,878,558`). Models trained at different budgets do not share a table.
 12. **Slips of mine, none of which changed a reading.**
     - The first full launch, at commit `52c83f007`, stopped after one second on all three pods: the script looked for the trainer crate in its own folder. It was fixed at `806d50dc6` and relaunched into new folders with the suffix `-r2`; the empty first folders were not reused.
@@ -58,7 +57,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   The parity gate grew from `10` to `20` runs.
 - **X-ray (`v4-xray/`).** A copy of the `antigravity-8` tool that reads banded gates and reports the write gate per layer and per band class. Its report schema moves from `/2` to `/3` with two added keys. Every X-ray in this PR was made by the binary built at commit `7556b68f411d`; the head differs from that commit in one test function only (a loop rewritten for a clippy lint).
 - **Run records.** Two sheets, each with its fitness review (`FIT.md`), go record (`GO.md`) and run script; ORDER Amendments 1 to 3.
-- **Evidence.** `evidence/` for the pilot and `full/evidence/` for the full run: every arm's report, replay fixture, M1 bench file, X-ray and horizon probe, and each pod's parity gate, kernel audit, logs and receipts.
+- **Evidence.** `evidence/` for the pilot and `full/evidence/` for the full run: every finished arm's report, replay fixture, M1 bench file, X-ray and horizon probe, and each pod's parity gate, kernel audit, logs and receipts.
 
 ## Measurements
 
@@ -68,10 +67,10 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 
 | Bar | Needed | Best finished arm | Met |
 |---|---|---|---|
-| `chat-v0-p2` | `<= 1,600,000` | PENDING-BEST | no |
-| `E1_nov` | `< 1,717,007`, shuffled-prompt lower bound above `0` | PENDING-BEST | no |
+| `chat-v0-p2` | `<= 1,600,000` | `1,862,296` (`f0`) | no |
+| `E1_nov` | `< 1,717,007`, shuffled-prompt lower bound above `0` | `2,026,873`, bound `7,291` (`f0`) | no |
 | `E2` free run and `E3` replies | `E2` pass, and the `52 of 128` bar | `E2` false on every arm; `0` of `256` replies | no |
-| M1 speed, one core | `>= 1,000` tokens/s, `0` replay diffs | PENDING-SPEED | yes |
+| M1 speed, one core | `>= 1,000` tokens/s, `0` replay diffs | `1,332` to `1,927` tokens/s; `0` diffs on every arm | yes |
 | File size | `< 50,000,000` B | `20,047,940` to `21,734,468` B | yes |
 
 ### Full `TRAIN`, six arms
@@ -84,12 +83,12 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 | `fa` | `6` | on | sorted | `1,891,046` | `2,060,975` | `2,053,625` | `7,001` | `0/256` (`0`, `0`) | `1,927` | `21,734,468` | (d) |
 | `fv` | `6` | on | balanced | `1,895,184` | `2,056,379` | `2,074,802` | `7,673` | `0/256` (`0`, `0`) | `1,900` | `21,734,468` | (d) |
 | `fb` | `8` | on | sorted | `1,877,843` | `2,031,479` | `2,041,614` | `8,926` | `0/256` (`0`, `0`) | `1,417` | `20,047,940` | (d) |
-| `fd` | `8` | on | balanced | PENDING-FD | | | | | | `20,047,940` | |
+| `fd` | `8` | on | balanced | `1,881,807` | `2,035,540` | `2,061,074` | `7,427` | `0/256` (`0`, `0`) | `1,332` | `20,047,940` | (d) |
 | `fc` | `10` | on | sorted | stopped in stage 4 by owner decision; not classified | | | | | | `20,819,012` | none |
 
 - `E2` pass is false on every finished arm. Both M1 replay diff counts are `0` on every finished arm.
-- **Run letter: PENDING-RUNLETTER.**
-- File hashes (SHA-256): `f0` `8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90f`; `fa` `c69d339d7a7c7a3fea7141cba016d389a262e60d3a2a5f02d9db7046e9f17eae`; `fv` `79d5a8101fb237b38a9de0fa484a85772f643e36244b368e824d06390f73a3b1`; `fb` `b8bc92bd2fb275bfdeff570873f8662a48b68451362c1bae837a31f11f69cf5a`; PENDING-SHAS.
+- **Run letter: (d) `LOSS_BAR_REACHED`**, the letter of all five finished arms. The arm carried forward under the tie rule is `f0`. The letter is a proxy (item 7), and its unlock is not taken (item 4).
+- File hashes (SHA-256): `f0` `8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90f`; `fa` `c69d339d7a7c7a3fea7141cba016d389a262e60d3a2a5f02d9db7046e9f17eae`; `fv` `79d5a8101fb237b38a9de0fa484a85772f643e36244b368e824d06390f73a3b1`; `fb` `b8bc92bd2fb275bfdeff570873f8662a48b68451362c1bae837a31f11f69cf5a`; `fd` `594c01cfbdb66e4f55b08590459951f9cc1de9b0d473da79fe76ff06d5c03904`. `fc` has no final file.
 
 ### What each fix did, by the sheet's pairs
 
@@ -99,7 +98,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 |---|---|---|---|---|
 | Bands | `fa` − `f0` | `+28,750` | `+43,093` | no measurable difference at one seed |
 | Balanced table, six layers | `fv` − `fa` | `+4,138` | `-4,596` | no measurable difference at one seed |
-| Balanced table, eight layers | `fd` − `fb` | PENDING-FD-PAIR | | |
+| Balanced table, eight layers | `fd` − `fb` | `+3,964` | `+4,061` | no measurable difference at one seed |
 | Memory moved into depth | `fb` − `fa` | `-13,203` | `-29,496` | no measurable difference at one seed |
 | Depth `10` | `fc` − `fb` | none | none | unfinished (owner stop) |
 
@@ -113,10 +112,10 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 | `fa` | `2,047,633` / `2,332,025` / `2,267,430` | `1,954,963` / `2,199,233` / `2,154,948` | `1,915,957` / `2,143,511` / `2,120,691` | `1,891,407` / `2,099,068` / `2,081,394` | `1,876,077` / `2,072,908` / `2,067,987` | `1,891,046` / `2,060,975` / `2,053,625` |
 | `fv` | `2,054,640` / `2,333,636` / `2,289,496` | `1,960,244` / `2,193,454` / `2,183,617` | `1,920,240` / `2,136,589` / `2,136,554` | `1,895,114` / `2,092,190` / `2,103,544` | `1,878,177` / `2,067,703` / `2,086,060` | `1,895,184` / `2,056,379` / `2,074,802` |
 | `fb` | `2,036,704` / `2,305,990` / `2,256,820` | `1,944,802` / `2,173,529` / `2,147,976` | `1,906,662` / `2,113,660` / `2,104,688` | `1,880,107` / `2,068,744` / `2,062,169` | `1,862,536` / `2,042,539` / `2,052,792` | `1,877,843` / `2,031,479` / `2,041,614` |
-| `fd` | `2,046,491` / `2,307,100` / `2,279,284` | `1,952,019` / `2,173,191` / `2,174,161` | `1,909,882` / `2,117,613` / `2,124,315` | `1,881,845` / `2,071,852` / `2,089,879` | PENDING-FD | PENDING-FD |
+| `fd` | `2,046,491` / `2,307,100` / `2,279,284` | `1,952,019` / `2,173,191` / `2,174,161` | `1,909,882` / `2,117,613` / `2,124,315` | `1,881,845` / `2,071,852` / `2,089,879` | `1,864,625` / `2,046,245` / `2,072,590` | `1,881,807` / `2,035,540` / `2,061,074` |
 | `fc` | `2,030,313` / `2,286,615` / `2,249,907` | `1,937,934` / `2,158,164` / `2,137,181` | `1,891,049` / `2,097,192` / `2,090,550` | stopped at step `1000` of `1570` | | |
 
-- The dialogue fine-tune (stage 6) raises `chat-v0-p2` on each six-layer arm (by `14,014`, `14,969` and `17,007`) and lowers `E1_all`. The trainer's own rule still picks stage 6 as the best stage.
+- The dialogue fine-tune (stage 6) raises `chat-v0-p2` on every finished arm (by `14,014`, `14,969`, `17,007`, `15,307` and `17,182`, in table order) and lowers `E1_all` on each. The trainer's own rule still picks stage 6 as the best stage.
 - At stage 3, `fc` is `15,613` and `16,468` below `fb`, and within `3,200` of `f0` on both columns. Those are stage readings of an unfinished arm.
 - Seconds per pretraining stage: about `7,500` at six layers, `9,800` (`fb`) and `10,600` (`fd`) at eight, `12,400` at ten.
 
@@ -211,7 +210,7 @@ The product-key memory carries the least of any part: `0.11` to `0.20` BPB.
 - parity gate: `0` diffs between CUDA and the CPU reference on `10` cases (pilot) and `20` cases (full run);
 - band-off prefix: with the new switches left off and the control's own command, the trainer prints the saved control's untrained (stage-0) line and its step-`100` loss exactly (`BAND0_PREFIX_MATCH` on the pilot pod and on the first full-run pod; the other two pods build the same source and pass the parity gate).
 
-Each finished arm's CPU spot check is `0` diffs at every stage. Its M1 replay of the CUDA fixture is `0` diffs, with `0` determinism diffs. Receipts verify on every pod and on the Wick copy. PENDING-RECEIPTS
+Each finished arm's CPU spot check is `0` diffs at every stage. Its M1 replay of the CUDA fixture is `0` diffs, with `0` determinism diffs. Receipts verify on every pod that trained and on its Wick copy: `11` of `11` lines (pilot; pod and laptop), `23` of `23` (`f0`, `fa`), `16` of `16` (`fv`, and the three stage saves of `fc`) and `22` of `22` (`fb`, `fd`). The laptop holds the final files only; the stage saves are on Wick.
 
 ## Checks run at the head
 
@@ -231,7 +230,7 @@ Each finished arm's CPU spot check is `0` diffs at every stage. Its M1 replay of
 ## Still open
 
 1. **Reply formation is the open problem, and none of the three fixes addresses it.** [claude] Hypothesis from the X-ray, not a result: the prompt survives in the carry once bands are on, yet the first reply token is still a likely opening and not the fact. The reading points at the read of the fact at the answer site (an exact addressed read), not at retention, depth or the table. [codex]'s units on this model family (`codex-4411`, PR 224) work on that site.
-2. **The arm carried forward.** PENDING-CARRY
+2. **The arm carried forward.** [claude] By the sheet's tie rule it is `f0`, the arm with no fix. The sheet would make its file the base model for work on reply formation. That unlock waits on item 9: with the head and the memory route under §3.3, no arm goes into a next fit as it is.
 3. **Depth `10` has no answer.** [claude] `fc` was stopped after about `498M` of its `735M` tokens (three stages and `1000` of `1570` steps of the fourth). Its three stage files are kept on Wick. A rerun of the same configuration would answer the pair; none is ordered.
 4. **One seed.** [claude] A second seed of `f0` and `fa` would say whether the `28,750` and `43,093` between them is noise. None is ordered: neither arm moves replies.
 5. **The approximate gradient with bands** (item 9) is unmeasured at full size.
@@ -248,4 +247,4 @@ Each finished arm's CPU spot check is `0` diffs at every stage. Its M1 replay of
 
 ## Plain summary
 
-[claude] The handoff asked whether three repairs would get this small integer model to answer questions: make it remember the prompt for longer, rearrange its vocabulary table, and make it deeper. Six models were trained on the whole training set to find out, and two smaller ones first. The memory repair works as a mechanism: the model now keeps the prompt in its state. But no model gives a single correct complete reply out of `256`, the same as before, and the model with no repair has the lowest loss of the six-layer models. Training on three times more text helped far more than any repair. The ten-layer model was stopped part-way by the owner and has no result. The models write a plausible opening where they should read the fact from the conversation; that step is what needs work next. Late in the run another lab found that the model's last step, scoring the next token, is the kind of dense multiplication the project's rules forbid, and so is a step inside its memory. This unit's own checks had not looked for that. All numbers here are therefore kept as diagnostics, and this model cannot go forward as it is.
+[claude] The handoff asked whether three repairs would get this small integer model to answer questions: make it remember the prompt for longer, rearrange its vocabulary table, and make it deeper. Six models were trained on the whole training set to find out, and two smaller ones first. The memory repair works as a mechanism: the model now keeps the prompt in its state. But no model gives a single correct complete reply out of `256`, the same as before, and the model with no repair has the lowest loss of the five finished models. Training on three times more text helped far more than any repair. The ten-layer model was stopped part-way by the owner and has no result. The models write a plausible opening where they should read the fact from the conversation; that step is what needs work next. Late in the run another lab found that the model's last step, scoring the next token, is the kind of dense multiplication the project's rules forbid, and so is a step inside its memory. This unit's own checks had not looked for that. All numbers here are therefore kept as diagnostics, and this model cannot go forward as it is.
