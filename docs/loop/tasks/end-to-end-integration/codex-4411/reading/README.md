@@ -10,3 +10,14 @@
 jq -n --slurpfile truth TRAIN_PACKET/truth.json \
   --slurpfile observed ARM/ordinary/capture.jsonl -f distinguishing-id.jq
 ```
+
+## [codex] Can a literal copy from the requested span produce the reference?
+
+[codex] Static TRAIN encoding gives a separate answer to this question. The exact original-token span at the annotated human answer supplies every lexical reply ID in 38/96 rows. Including the immediately preceding source space fixes another 56. The remaining two are both versions of the same year inside parentheses. The source has `(` immediately before the year, while the assistant's ordinary encoding begins with a space. Neither entire lexical answer ID sequence exists anywhere in its current user turn. All 96 lexical targets are representable by copying the annotated IDs if the reply can emit its single separate leading space when required. EOS is an additional decision in every case. This bound assumes the correct source. It supplies no learned reader result. The actual 4411 fitter receives complete answer supervision and has a free writer, so a source-only bound does not apply to it. [Encoding counts](../evidence/train-source-encoding.json)
+
+[codex] The 48 changed-year rows split into 46 with an adjacent source space and the two parenthesized cases. Direct copying from the first annotated digit yields zero exact lexical year targets under the ordinary protocol. Across both questions and both edits, all four lexical answers are obtainable from the annotated interval or its adjacent source space on 23/24 articles. A separate Rust readback rebuilt prefixes and targets from the pinned native tokenizer and raw byte spans, searched each exceptional current-user turn for alternative source occurrences, and reproduced its receipt byte for byte. [Independent native-tokenizer receipt](../evidence/train-source-encoding-independent.json)
+
+```sh
+jq -n --slurpfile truth TRAIN_PACKET/truth.json --slurpfile projection TRAIN_PACKET/projection.json \
+  --slurpfile census TRAIN_PACKET/census.json -f source-encoding.jq
+```
