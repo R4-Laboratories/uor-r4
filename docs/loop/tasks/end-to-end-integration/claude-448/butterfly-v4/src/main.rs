@@ -2005,11 +2005,18 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
             win_loss_last
         );
         if let Some(dir) = &stage_ckpt_dir {
-            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            // A stage save is insurance, never a result: a failed write is reported and the
+            // run goes on, so a long run is not lost to it.
             let path = dir.join(format!("stage{stage_num}.uorbfy04"));
             let bytes = model.to_bytes();
-            fs::write(&path, &bytes).map_err(|e| e.to_string())?;
-            println!("[v4 save] stage {stage_num} {} sha256={}", path.display(), sha256_hex(&bytes));
+            match fs::create_dir_all(dir).and_then(|()| fs::write(&path, &bytes)) {
+                Ok(()) => println!(
+                    "[v4 save] stage {stage_num} {} sha256={}",
+                    path.display(),
+                    sha256_hex(&bytes)
+                ),
+                Err(e) => println!("[v4 save] WARNING stage {stage_num} not saved to {}: {e}", path.display()),
+            }
         }
         stage_logs.push(json!({
             "stage": stage_num,
