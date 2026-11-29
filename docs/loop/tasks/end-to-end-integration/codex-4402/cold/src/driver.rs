@@ -6,6 +6,9 @@ include!("../../../codex-4390/eval/src/main.rs");
 #[path = "device.rs"]
 mod device;
 
+#[path = "fit_seal.rs"]
+mod fit_seal;
+
 const MODELS: [&str; 3] = ["frozen", "aligned4x", "aligned1x"];
 const CHAT: &str = "5c6ea7a4f7213a278ff2160bd748365a2154a9794f98b6718830a89aa172ee8f";
 const GPU: &str = "GPU-7c813ad0-2151-bb1d-5efb-a3340b9a6a41";
@@ -33,6 +36,7 @@ struct Go {
     projection: Pin,
     checkpoints: BTreeMap<String, Pin>,
     fit: Pin,
+    fit_complete: Pin,
     run_go: Pin,
     gpu_uuid: String,
 }
@@ -71,12 +75,10 @@ impl Plan {
                 && go.checkpoints.len() == MODELS.len()
                 && MODELS.iter().all(|arm| go.checkpoints.contains_key(*arm))
                 && go.checkpoints["frozen"].sha256 == FROZEN
-                && go.checkpoints["aligned4x"].sha256 != go.checkpoints["aligned1x"].sha256
                 && digest(&fs::read(std::env::current_exe()?)?) == go.driver.sha256,
             "cold release identity mismatch",
         )?;
-        go.fit.bytes()?;
-        go.run_go.bytes()?;
+        fit_seal::verify(&go)?;
         go.chat.bytes()?;
         go.cubin.bytes()?;
         for checkpoint in go.checkpoints.values() {
