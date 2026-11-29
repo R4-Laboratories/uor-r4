@@ -31,13 +31,13 @@
 
 [codex] All three Wick host preflights passed. Two device-driver host tests and four grader tests (including planted original, exchanged, third-site, tie, inadmissible rival and mismatched source controls) passed. We rechecked the 4398 input archive and reproduced all 192 ordinary/physical records' prior aggregate grade and parity. At all 192 newly captured boundaries the observer reproduced the canonical first ID and the ordinary prefix, carry and shift hashes. With three masked, unconsumed sentinel IDs per row, the untouched stock cubin agreed on first proposal, carry and shift words and selected Q48 masses. For each row the all-cell sweep also agreed on every fine score with the in-place elected and EOS cells. Other losing-cell raw fine words use the same-operator sweep. An untouched-binary mass check on a losing-cell probe cannot certify every losing score or every internal route. A second specialist independently rederived the controlled development association and human development preferences from raw score fields. [FIT](FIT.md) · [Preflight](evidence/preflight.txt) · [Capture pins](evidence/captures.sha256) · [Restore](evidence/restore.json)
 
-## Still open
-
-[codex] A generic boost to the two answer candidates could hide the name-associated errors when passages reverse their values. The next intervention should test whether native state can select the original passage occurrence **from the question and stated relation**, with values and names changing independently. Compare a learned question-conditioned read with the correct original address, an exchanged address and no read on one fixed writer. Preflight token and span alignment first. Evaluate both questions on each factual assignment; for generalization use unseen names and wording. Measure the ordinary self-fed opening and complete answer through EOS alongside the selected address. A supplied source diagnoses the attainable ceiling. Only a learned-source arm that beats controls and transfers can justify training this path into the language model. Keep open-ended human answers as a separate later usefulness gate.
-
 ## Skills used
 
 [codex] Native-space-cycle. Checkpoints retained the shared UORBFY04 typed integer weights, addresses, carry and writer. This diagnostic observed the first decision without changing training, source choice or serving.
+
+## Still open
+
+[codex] A generic boost to the two answer candidates could hide the name-associated errors when passages reverse their values. The next intervention should test whether native state can select the original passage occurrence **from the question and stated relation**, with values and names changing independently. Compare a learned question-conditioned read with the correct original address, an exchanged address and no read on one fixed writer. Preflight token and span alignment first. Evaluate both questions on each factual assignment; for generalization use unseen names and wording. Measure the ordinary self-fed opening and complete answer through EOS alongside the selected address. A supplied source diagnoses the attainable ceiling. Only a learned-source arm that beats controls and transfers can justify training this path into the language model. Keep open-ended human answers as a separate later usefulness gate.
 
 ## Plain summary
 
