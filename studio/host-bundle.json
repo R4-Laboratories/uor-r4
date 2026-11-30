@@ -92,8 +92,8 @@
     },
     {
       "path": "chat-model-route.mjs",
-      "sha256": "5d920e76c1d9944b88c003384d0dd1035bf7f93ee1abe85a2cc61f3b273ceb97",
-      "bytes": 2482
+      "sha256": "a2a3eff4f2b3676f627263c7b09f4de281cd994fb6557e7d708cfe93ce9a5f75",
+      "bytes": 2942
     },
     {
       "path": "chat-preferences.mjs",
@@ -407,8 +407,8 @@
     },
     {
       "path": "r4-agent-loop.mjs",
-      "sha256": "2697a522fe7d3209f3c50d9559888c23bbdec69950fdd57a2b9ea72103e886c0",
-      "bytes": 18051
+      "sha256": "a0045958c5dc9fbc2c6b9158299248422b0e71a58ed50b2e93ab75ef07b2551c",
+      "bytes": 18534
     },
     {
       "path": "r4.mjs",
@@ -487,8 +487,8 @@
     },
     {
       "path": "uor-r4-runtime.mjs",
-      "sha256": "1390df97f1edba15cb59232c6cb1b18794b6452b90bbf85a0d8f79889b1d14fa",
-      "bytes": 30503
+      "sha256": "03d103d3c3150dc757aff3bc646ef435ea1d41891c4eed55262ac499de9848d7",
+      "bytes": 45476
     },
     {
       "path": "verdant-3d-template.mjs",
@@ -552,7 +552,7 @@
   ],
   "output": {
     "path": "host.bundle.js",
-    "sha256": "8e35f52e6e978837287cb3eb971b14134564ab0ff5ad8fafdb86ee05f80fad4f",
-    "bytes": 1106137
+    "sha256": "27e49d63bbabb64bc05fef361ffd0a02832d6bbf4a722df39a153ad21beacdfb",
+    "bytes": 1113730
   }
 }
