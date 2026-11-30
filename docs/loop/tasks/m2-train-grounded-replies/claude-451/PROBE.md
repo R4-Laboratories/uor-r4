@@ -86,3 +86,27 @@ What each outcome does:
 - C at `52` pairs and `104` rows or more: sheet 1 as planned, with `dev-e` among its panels.
 - C under that: C would likely miss on a fresh draw, though it passed the ORDER's cancel probe. No draw is made until I have written that up as a decision (widen the cancel rule to this panel, or draw anyway) with its own review.
 - N or the swapped check above `12` pairs: the control or the grader is not what I think it is; resolved before any sheet.
+
+### Probe 2 result (29 Nov 2026, Wick host CPU, `c451/dev-e`, probe binary `7efb8d6f…e6e080`)
+
+What missed, first. [claude]
+
+- **C lost `8` rows of `256`, all on one literal.** Each lost reply is the reference ended early: `8` ids of `15`, cut after token id `278` every time. It is the stop row of `claude-447`'s trace again: one of my 34 literals holds a token whose frame the stop row's key shares. A fresh draw will lose every row of each such literal it holds; how many it holds I cannot know.
+
+| Read | Expected | Found |
+|---|---|---|
+| The path | every step exits `0`; `--grade` takes the report as it is | `--emit-dir`, `m2-format`, `reader-replies`, `--grade` all exit `0`; panel `eaba054c4bdeb8ea6b303156762664418fb22715649a770111b12fd6460a1729`, `256` rows |
+| C | `200` to `256` rows, `77` to `128` pairs | `248` rows complete (`248` exact), `120` of `128` pairs, bar met |
+| N | `0` pairs, `0` rows | `0` and `0`; first id right on `256` of `256` |
+| C with pairs swapped | `0` pairs | `0` pairs, `0` rows |
+
+Read. The path of the gate read runs on the host, and the grader takes a report that carries `replies` and `reader_sha256`. C is above the bar on values I wrote; N and the swapped check give nothing. Sheet 1 goes ahead with `dev-e` among its panels. Not shown: nothing here ran a kernel, and `dev-e` is the reader author's own draw, so `120` says nothing about a blind one.
+
+## Rebuild and gate G4 (29 Nov 2026, Wick, `runs/build2`)
+
+The probe binary was rebuilt at `c29d3038063e` (`reader-gpu` writes the replies of its two trunk controls): `conjunction-probe-c451b`, SHA-256 `7efb8d6f04d3c54052a498b74c8e62b04c93952e3fb4c298fbe84291c2e6e080`. [claude]
+
+- The token-keyed reader of `claude-447` saved again by the new binary: `3de50f21a01c78d8b474a589a32430046e115f6008e918ac1978ee1726b70048`, the old file's bytes, `512` of `512` on `m2-reply512`.
+- C saved again: `afcc43d1…a67f`, the bytes of probe 1.
+- `cargo test --release -p uor-r4-discrete --features cuda --lib`, real nvcc (`compute_89`), under the shared GPU lock: `613` passed, `0` failed, `24` ignored. Its kernel tests peaked at `5,722` MiB on the card beside the owner's own server (`9,308` MiB).
+- The library suite does not build the probe binary; the changed lines run first in sheet 1.
