@@ -94,4 +94,12 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
   - `run.sh` writes `verdict.json` with each section 4 rule computed, so the verdict is not read by hand.
 - **Dry run on `f0`, CPU, the final data:** the client and the replay agree on all 128 turns, text and stop, with 0 client errors (`../evidence/pre/f0-B-client.json` against `../evidence/pre/f0-B-replay.json`; 120 cap, 8 eos). That includes turn 2 after a wrong turn 1, so the client re-encoding its own text matches the replay.
 
-TEST FITNESS: PENDING
+## 7. FIT round 2
+
+- A second fresh non-author reviewer, at `4c7f2643f`, checked each round-1 finding closed and re-verified the dry run with `jq`. Verdict: FIT.
+- Three hardening guards it suggested were added before launch:
+  - client and replay must agree on `[fact_turns, fact_hits, fact_pairs_both_exact, partner_hits]`, since the dry run never exercised a positive hit (exit 7);
+  - the split must be 64 turns;
+  - both train reports must carry a string `batch_order_sha256` (exit 4).
+
+TEST FITNESS: FIT (non-author review, round 2, 2026-11-30)
