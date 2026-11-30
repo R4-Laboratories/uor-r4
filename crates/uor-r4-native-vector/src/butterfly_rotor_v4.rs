@@ -1496,6 +1496,18 @@ impl ButterflyV4Model {
         hidden_fine_q15: &[i32],
         target_tok: u16,
     ) -> Result<u64> {
+        self.target_q48_mass_with_votes(hidden_coarse_q15, hidden_fine_q15, target_tok, None)
+    }
+
+    /// The target mass of the scores greedy decode reads: with `votes` (claude-459) both
+    /// levels are mixed with the pointer's copy scores first.
+    pub fn target_q48_mass_with_votes(
+        &self,
+        hidden_coarse_q15: &[i32],
+        hidden_fine_q15: &[i32],
+        target_tok: u16,
+        votes: Option<&CopyVotes>,
+    ) -> Result<u64> {
         if usize::from(target_tok) >= self.cfg.vocab {
             return Err(invalid("target token out of vocab"));
         }
@@ -1511,6 +1523,11 @@ impl ButterflyV4Model {
                 &self.coarse_centroids[c * dim..(c + 1) * dim],
             );
         }
+        if let Some(v) = votes {
+            for (c, cs) in c_scores.iter_mut().enumerate() {
+                *cs = kv_mix(*cs, v.coarse[c], v.g);
+            }
+        }
         let p_c = scores_64_to_q24_probs(&c_scores, self.cfg.loss_kind);
 
         let mut f_scores = [0i32; HIER_FINE];
@@ -1520,6 +1537,12 @@ impl ButterflyV4Model {
                 hidden_fine_q15,
                 &self.readout_emb[slot * dim..(slot + 1) * dim],
             );
+        }
+        if let Some(v) = votes {
+            let fc = kv_copy_fine(&v.slots, tgt_c);
+            for (f, fs) in f_scores.iter_mut().enumerate() {
+                *fs = kv_mix(*fs, fc[f], v.g);
+            }
         }
         let p_f = scores_64_to_q24_probs(&f_scores, self.cfg.loss_kind);
         Ok((u64::from(p_c[tgt_c]) * u64::from(p_f[tgt_f])).max(1))
@@ -3940,6 +3963,12 @@ impl ButterflyV4Prepared {
         Ok(self.vocab_inv[best_c * HIER_FINE + best_f])
     }
 
+    /// The pointer's votes at the session's last step (claude-459), or `None` without a copy
+    /// gate.
+    pub fn last_copy_votes(&self, s: &ButterflyV4FastSession) -> Option<CopyVotes> {
+        copy_votes(self.kv.as_ref(), s.kv_last.as_ref(), &s.kv_mem, &self.vocab_perm)
+    }
+
     /// Exact factored target probability mass in Q48 (`64 + 64 = 128` candidates),
     /// bit-identical to `ButterflyV4Model::target_q48_mass()`.
     pub fn target_q48_mass(
@@ -3947,6 +3976,18 @@ impl ButterflyV4Prepared {
         hidden_coarse_q15: &[i32],
         hidden_fine_q15: &[i32],
         target_tok: u16,
+    ) -> Result<u64> {
+        self.target_q48_mass_with_votes(hidden_coarse_q15, hidden_fine_q15, target_tok, None)
+    }
+
+    /// The target mass of the mixed scores, bit-identical to
+    /// `ButterflyV4Model::target_q48_mass_with_votes()` (claude-459).
+    pub fn target_q48_mass_with_votes(
+        &self,
+        hidden_coarse_q15: &[i32],
+        hidden_fine_q15: &[i32],
+        target_tok: u16,
+        votes: Option<&CopyVotes>,
     ) -> Result<u64> {
         let dim = self.cfg.dim;
         if hidden_coarse_q15.len() != dim || hidden_fine_q15.len() != dim {
@@ -3970,6 +4011,11 @@ impl ButterflyV4Prepared {
             );
             c_scores[c0..c0 + 4].copy_from_slice(&sc4);
         }
+        if let Some(v) = votes {
+            for (c, cs) in c_scores.iter_mut().enumerate() {
+                *cs = kv_mix(*cs, v.coarse[c], v.g);
+            }
+        }
         let p_c = scores_64_to_q24_probs(&c_scores, self.cfg.loss_kind);
 
         let mut f_scores = [0i32; HIER_FINE];
@@ -3984,6 +4030,12 @@ impl ButterflyV4Prepared {
                 self.head_shift,
             );
             f_scores[f0..f0 + 4].copy_from_slice(&sc4);
+        }
+        if let Some(v) = votes {
+            let fc = kv_copy_fine(&v.slots, tgt_c);
+            for (f, fs) in f_scores.iter_mut().enumerate() {
+                *fs = kv_mix(*fs, fc[f], v.g);
+            }
         }
         let p_f = scores_64_to_q24_probs(&f_scores, self.cfg.loss_kind);
         Ok((u64::from(p_c[tgt_c]) * u64::from(p_f[tgt_f])).max(1))
