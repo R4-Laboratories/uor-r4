@@ -23,7 +23,8 @@ Owner Casey Allard, in the chat of the [claude] top session, received at about `
 - **The freeze, in the owner's words:** "Close the D11/P4 512-byte additive writer line (`codex-4414`–`4420`). Do NOT run the proposed joint recurrence + 512-byte writer fit." "Freeze further Studio/packaging work on the standalone `m2-question-reader.d11` template lookup (`claude-450`/`452`); keep it as a historical release artifact only." "Hold all multi-hundred-million-token full-corpus runs (`claude-448` style) and all rented GPU pods until Gate 0 below passes."
 - **The number.** The directive named it D92. D92 and D93 were already on `main`. Asked, the owner answered "Record as D94 (Recommended)".
 - **The live pod.** Asked whether the hold stops `claude-454`'s run on `vast-63260412`, which started before the directive, the owner answered "Let it finish (Recommended)".
-- **The lab's reading, not the owner's words:** tensor-core and MMA instructions stay banned, as do float and exponential instructions; the audits that reject them are unchanged; and nothing merged is reverted or deleted (§4.7).
+- **What the owner asked of the audits, in the owner's words:** that they reflect the amendment "while still strictly rejecting float, softmax/exp, and MMA instructions". No audit needed a change (`claude-456` ORDER, "Audits"). MMA is rejected by `scripts/check_native_cuda_vendor.rs` and the harness ratchet and PR check; `scripts/check_no_matmul.py` only reports tensor-core sites.
+- **The lab's reading, not the owner's words:** "MMA" includes every tensor-core instruction (`wmma`, `mma_sync`, `wgmma`, `tcgen05`); nothing merged is reverted or deleted (§4.7).
 
 ## 30 November 2026: the reader line is dropped for every lab (D93)
 
