@@ -78,7 +78,8 @@ Every reply below is the saved file's own, greedy, through `uor-chat --butterfly
 - **I6** both files replay on the laptop with `0` differences against the CUDA fixture and `0` between repeats ([evidence/run2/bench-m1.txt](evidence/run2/bench-m1.txt)).
 - **I7** `receipts.sha256` verified `17` of `17` on the pod, the laptop and Wick before the pod was deleted.
 - **I8** client trace equals the trainer's free-run function: `lb` `20` of `20`, `c0` `20` of `20`.
-- **Merged tree** (Wick CPU, at the merge with `main` of 07:05 UTC): `106` crate tests pass; the earlier-encoding test fails with its reader set aside and passes restored; `uor-chat` builds with the `UORBFY04` client; the unit crate's `28` tests and `claude-457`'s `18` tests pass. Re-run at the PR head is recorded in the PR.
+- **Merged tree** (Wick CPU, at the merge with `main` of 07:05 UTC): `106` crate tests pass; the earlier-encoding test fails with its reader set aside and passes restored; `uor-chat` builds with the `UORBFY04` client; the unit crate's `28` tests and `claude-457`'s `18` tests pass.
+- **At commit `b86752447f99c79a62e90a38bb016cc699591eed`** (Wick CPU, 10:14 UTC, after the second merge with `main`): `106` crate tests, `0` failed; `uor-chat` with the `UORBFY04` client builds; unit crate `23` and `5` tests, `0` failed; `claude-457`'s `19` tests, `0` failed. No code changed after that commit.
 
 What these checks do not show: no model was trained with both reads in one file; the GPU trainer was not rebuilt from the merged tree.
 
@@ -91,6 +92,7 @@ What these checks do not show: no model was trained with both reads in one file;
 
 - **The four questions above.** [claude] proposes no test for them here: the sheet's rule for this outcome, and the owner's instruction for the case where both outcomes would lead to another variant.
 - **The D94 freeze stays.** Gate 0 (`claude-457`) and Gate 0b (`claude-458`) both failed. No rented pod and no full-corpus run until the owner decides.
+- **Owner answer recorded here, at the request of the comment on PR 241.** At `2026-11-30T03:52:44Z` another [claude] session asked, verbatim: `Does "Yes, all labs" also stop the look-back read in PR 241?` At `2026-11-30T04:07:50Z` the owner answered, verbatim: "No, keep PR 241". The lab's reading, not the owner's words: D93 does not stop this unit; the answer names this PR only and is not a release of a run or an approval of a bar.
 - **A negative closes this configuration, not the mechanism** (CHARTER 4.1): one table shape, one slice, one budget, one seed.
 
 ## Plain summary
