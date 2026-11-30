@@ -5545,7 +5545,7 @@ mod kv_tests {
 
     /// The training loss, recomputed from the prepared serving session's own votes and hidden
     /// states with the same integer loss, equals the trainer's loss exactly, with and without
-    /// the advancing copy: training and serving read the same cursors.
+    /// the advancing copy: training and serving give the same integer loss.
     #[test]
     fn advancing_copy_training_loss_equals_the_served_votes_loss() {
         let toks: Vec<u16> = TOKENS.iter().chain(&TOKENS).copied().collect();

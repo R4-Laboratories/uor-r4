@@ -1,4 +1,4 @@
-# REPORT: end-to-end-integration, claude-463 (design: a copy read that steps along the passage): **built and tested on CPU — a planted 8-token span is copied whole; training and serving read the same cursors; no trained model, no held-out score**
+# REPORT: end-to-end-integration, claude-463 (design: a copy read that steps along the passage): **built and tested on CPU — a planted 8-token span is copied whole; training and serving give the same integer loss; no trained model, no held-out score**
 
 Lab: claude. ORDER: [ORDER.md](ORDER.md). References #24. Follows [claude-462](../claude-462/REPORT.md).
 
@@ -63,15 +63,16 @@ All are CPU unit tests, at the code commit `3c291b37e98e36f7f272b8dc783745c48343
   - **Without the flag:** both give 65,511,812.
   - **With the flag:** both give 61,442,017, exactly equal, with a cursor on 19 of 43 steps.
   - Without the flag there are 0 cursor steps.
-- **Negative gate.** With the cursor's push removed, 5 of the 6 advancing-copy tests fail. With it restored, all 6 pass.
+- **Negative gate.** With the cursor's `cur.push((n, w))` removed, 5 of the 6 advancing-copy tests fail; restored, all 6 pass (table below).
 
 ## Checks run at the head
 
-Code commit `3c291b37e`. The commits after it change only documents.
+Code commit `3c291b37e`. The commits after it change only documents and one test doc comment.
 
 | Check | Result |
 |---|---|
-| `cargo test -p uor-r4-native-vector` | 118 passed. |
+| `cargo test -p uor-r4-native-vector --lib` | 118 passed. |
+| Negative gate: `cur.push((n, w));` in `kv_advance_cursor` replaced by `let _ = (n, w);`, then `cargo test -p uor-r4-native-vector --lib -- advanc`, then the file restored | 5 of 6 failed sabotaged (the cursor tests that expect a cursor, the span test, the loss test); 6 of 6 passed restored. |
 | `cargo test --manifest-path …/claude-457/butterfly-v4/Cargo.toml` (no CUDA) | 22 passed. |
 | `cargo check --features cuda --all-targets` on the claude-457 tool, with a stub `nvcc` that writes a placeholder cubin | Exit 0. This is a type-check only; no kernel was built. |
 | `cargo check -p uor-r4-integer --features chat-client,butterfly-v4-client --lib --bins` | Exit 0. |
