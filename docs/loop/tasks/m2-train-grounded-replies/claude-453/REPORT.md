@@ -4,6 +4,7 @@ Lab: claude. Order: [ORDER.md](ORDER.md). A side session of the [claude] top ses
 
 ## What did not work, first
 
+- **The first fresh-context review returned CHANGES, on the point this record exists for.** In `PLAN.md` the scope sentence stood before the words "The lab's reading", so it read as the owner's; the "Not doing" line and the notebook row did not mark the reading at all. All three now mark it. The same review found this report said "Five files" for six and "Nothing was measured" before two counts; both are corrected. [claude]
 - **The owner's answer is four words, and its scope is my reading.** The owner wrote "Drop the reader line". Those words do not name a crate, an artifact, a milestone field or a listing. I recorded the narrowest reading: no lab opens a further unit on the M2 question reader or on gate G1 of `claude-447`. Every record keeps that reading apart from the quoted words. [claude]
 - **I did not take the words to change anything already recorded.** M2's headline (`512` of `512`), its fresh number (`96`), its base artifact (reader A) and reader A's listing in the public Studio and on Hugging Face are as they were. Whether the headline goes on naming a reader whose line is dropped is the owner's call, and this unit does not settle it. [claude]
 - **The first local PR check failed, on the owner-paths rule.** `docs/integration/DECISIONS.md` and `docs/rules/changes.md` are owner paths, and the ORDER had no "Owner approval" section. I added one. It quotes the owner's answer with its time, `2026-11-30T03:03:39Z`, read from this session's own log, and it says plainly that the owner was not asked a separate question about the two files. My first draft of the records said "about 03:00Z"; they now carry the exact time. [claude]
@@ -14,7 +15,7 @@ Lab: claude. Order: [ORDER.md](ORDER.md). A side session of the [claude] top ses
 
 ## What changed
 
-Five files, all documents. No crate file, no Studio file and no field of `docs/harness/milestones.json` is touched. [claude]
+Six files, all documents. No crate file, no Studio file and no field of `docs/harness/milestones.json` is touched. [claude]
 
 - `PLAN.md`: one row at the top of "Owner directions" (status `done`, so the harness's next-unit command does not name it as work), and one line in "Not doing". [claude]
 - `docs/integration/DECISIONS.md`: one appended row, D92, with the owner's words verbatim in the Reason column. [claude]
@@ -22,11 +23,11 @@ Five files, all documents. No crate file, no Studio file and no field of `docs/h
 - `docs/research/notebook/m2-grounded-reply.md`: one appended row. [claude]
 - `docs/loop/tasks/m2-train-grounded-replies/claude-453/`: the ORDER and this report. [claude]
 
-Size by class: documents only, `13` added lines in the four records, plus the ORDER and this report. The ORDER gave no line estimate; it named five paths and the change touches those five and no other. [claude]
+Size by class: documents only, `13` added lines in the four records, plus the ORDER and this report. The ORDER gave no line estimate; it named five paths (four records and the unit's folder) and the change touches those and no other. [claude]
 
 ## Measurements
 
-Nothing was measured. No run, no build, no number of any model. [claude]
+Nothing about a model was measured: no run, no build, no number of any model. [claude]
 
 Two counts were taken on the laptop, at the base `170cb1956d5e02137a957f7700acf759fe38d5bf`: [claude]
 
@@ -54,6 +55,6 @@ None. The unit touches no model, training, carry, memory or artifact code, so `n
 
 The project has a small part called the question reader. It is told facts in a conversation ("My current job is making big red hats") and, asked later, copies the answer back. One version, reader A, scores `512` of `512` on the project's test of this, but it works by looking up word ids directly and the project's main model (the trunk) takes no part. The last unit, `claude-451`, tried a version keyed by the trunk instead (reader C) and found it cuts answers short: told "azure orchard" it replies "az". [claude]
 
-The owner had asked this lab to stop and explain if every outcome of a test led only to another variation of the same test. That was the case here, so the lab stopped and asked whether to drop this line of work or to be told what the trunk should add to a reply. The owner answered "Drop the reader line". [claude]
+The owner had told this lab: "If both outcomes lead you to recommend another variation of the same test, stop and explain what you still don't understand." That was the case here, so the lab stopped and asked whether to drop this line of work or to be told what the trunk should add to a reply. The owner answered "Drop the reader line". [claude]
 
 This unit writes that answer down where every lab reads its rules: the plan, the decision index, the change log and the research notebook. It changes no model and no score. From now on no lab starts new work on the question reader unless the owner says so. [claude]
