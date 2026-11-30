@@ -43,6 +43,14 @@ PASS by the pre-registered bar.
 
 Not shown: anything on a blind draw. The frame control reads `0` only as pairs; as rows it keeps a quarter. One TRAIN stream, one trunk seed, same lab.
 
+### Read from the same outputs after the run
+
+Not in the sheet's bar; a second look at `runs/dev1`, nothing rerun. [claude]
+
+- The kernel's reply ids and the host's reply ids both hash to the artifact's served reply ids, on eight of eight panels.
+- The artifact's forced steps differ on `0` prompts on each panel.
+- So the replies the instrument grades from the kernel's report are, id for id, the replies the artifact serves. Sheet 2 puts both lines in its bar, since the artifact's own report holds a count of ids and not the ids.
+
 ## The candidate, fixed before the draw (ORDER step 4)
 
 Nothing below changes between this commit and the gate read. [claude]
@@ -63,3 +71,31 @@ Nothing below changes between this commit and the gate read. [claude]
 | The reader grammar; the tokenizer | `90429301dccbf2e1b9c1594fb9869c7b285e61f137beffe6008392e5a4ba32c4`; `d36d3e8700a123e620012df77de195f244fbdb4d05d9e1aa7e77fa9407590f89` |
 
 The draw's brief is [fresh-d/DRAW-BRIEF.md](fresh-d/DRAW-BRIEF.md), committed with this page and before the author starts. The author's checker on wick: `check.sh` `48843b4ded531860ac2286ca09ce2676f19155c00519d7243ec5d3b551c5a78e`, its letter-count helper `cbaa73e9de54390d8628d37db4ac0d6fda544f0302ae4219d637cdf257e720c6`, its list of older phrases `6393865c61f4bf105fded76a9288dd4fd5b12d20e844891493300a55090d01b6`.
+
+## The draw of `m2-fresh256d` (ORDER step 5, 29 Nov 2026)
+
+Drawn after the commit that fixed the candidate (`a3b2a05e35f1f7845b141af557cf1c047b0f463d`), by a fresh-context agent of this lab under [fresh-d/DRAW-BRIEF.md](fresh-d/DRAW-BRIEF.md). What I know of the panel is hashes, counts and lengths. I have not opened the literals, the sealed files, the formatted panel or the author's transcript. [claude]
+
+### What did not go as the brief said, first
+
+- **The author steered its words after the first refusal.** `73` of its first `148` words were already held by an older panel. It says it then chose plainer, everyday words on purpose. So the draw is blind to the reader and not blind to the panels before it. I cannot say which way that moves a count.
+- **It also steered three literals after the generator's one refusal** (an edit distance of `7` under the floor of `8`): it gave each a longer first word, as the checker's hint named them.
+- **My brief was loose about `attempts.txt`.** It said the checker keeps each refusal's reason there. The checker keeps only the generator's refusals: `1` line for four refusals.
+- **The author put the write and the check in one tool call** from its second attempt on. Each command still ran through `ssh wick` inside the one folder.
+- **Same lab.** The author is an agent of this lab and could see the project's standing instructions. It reports opening nothing on the laptop, and on wick only its own file and, through the report command, the audit and the count of `attempts.txt`.
+
+### The panel
+
+| What | SHA-256 |
+|---|---|
+| The literals, 34 phrases, `148` words, all different | `f3d1a3d61d8be4ab425913b48d23c80fd60b541e48d38c310bd70df6a46f065c` |
+| The generator's audit (the checker's run and `--emit-dir` give the same bytes) | `3d6e2a4aa5ef2d70d3bbb43d4b07553cbb67b05af3f66d8a0594af072cc7e04f` |
+| Sealed inputs, `489,362` bytes | `b89fae09dc69a663c7c30b0e269c442b9a679d364814ff90ed17bb3669d0b6ee` |
+| Sealed labels, `68,112` bytes | `215df9146f7ad08b1fa59f7512f152a912746751d2046fe2b34dbf93fc89fb3b` |
+| Sealed manifest; sealed plan | `0dd3f1d8dc73b60f1b1454c646fdcb8337162a067735088fec3d32983fa91cdf`; `b94d5ed22e86b2005c0d68ba82471ad4535fdd1a1e1dd46dcd2f5e5d55c17f4d` |
+| The formatted panel (`m2-format … 1 1`), `256` rows | `96e78db019fc3e4f550f53f6b7c3a922628d0d1653295f380c880f66a77717c4` |
+
+- **The audit's numbers.** `256` rows, `128` histories, `16` blocks, `32` ordered banks. Against the `74` older literals the generator reads from disk: `0` exact overlaps, `0` n-gram overlaps, `0` content-word overlaps. Least edit distance in a stratum `8`. `0` cases outside the reader grammar, `0` leaks of unscored inputs, role and first-position balance both true.
+- **The four heuristic replies** (copy the first stated value, copy the last, the other role's value, the best constant reply): `0` hits each.
+- **Lengths.** Longest target `18` tokens, longest turn `25`, longest replay `100`; on `dev-e` `14`, `21`, `90`. In the formatted panel: asked turns `16` to `23` tokens, prompts `61` to `87`, references `7` to `21`; on `dev-e` `65` to `86` and `9` to `17`.
+- **The author's runs.** Five runs of the checker, four refusals: three for words an older panel holds (`73`, `7`, `1`), one from the generator.
