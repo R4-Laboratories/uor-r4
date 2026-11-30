@@ -25,7 +25,7 @@ Is the directive already recorded? At the base, a search for "D94" and for "Boun
 
 ## Audits
 
-The directive asks that audit scripts reflect the amendment and still reject float, softmax or exp, and MMA instructions. The lab read every audit that enforces §3.3: `scripts/check_no_matmul.py`, `scripts/audit_zero_matmul_serving.py`, `scripts/audit_zero_matmul_wasm.py`, `scripts/check_native_cuda_vendor.rs` and the harness ratchet (`crates/uor-r4-harness/src/ratchet.rs`, `loopprcheck.rs`). They match `.matmul(`, `MatMul`, `cublas`, the word `gemm` and the tensor-core names (`wmma`, `mma_sync`, `wgmma`, `tcgen05`, `mma.`). None flags a hand-written integer dot product. So no audit needs a change for the amendment, and each keeps rejecting what the owner keeps banned. The unit changes no audit.
+The directive asks that audit scripts reflect the amendment and still reject float, softmax or exp, and MMA instructions. The lab read every audit that enforces §3.3: `scripts/check_no_matmul.py`, `scripts/audit_zero_matmul_serving.py`, `scripts/audit_zero_matmul_wasm.py`, `scripts/check_native_cuda_vendor.rs` and the harness ratchet (`crates/uor-r4-harness/src/ratchet.rs`, `loopprcheck.rs`). They match `.matmul(`, `MatMul`, `cublas`, the word `gemm` and the tensor-core names (`wmma`, `mma_sync`, `wgmma`, `tcgen05`, `mma.`). None flags a hand-written integer dot product, so no audit needs a change for the amendment. Tensor-core and MMA instructions are rejected by `scripts/check_native_cuda_vendor.rs` and the harness ratchet and PR check; `scripts/check_no_matmul.py` only reports them. The unit changes no audit.
 
 ## Done when
 
@@ -41,7 +41,7 @@ The directive asks that audit scripts reflect the amendment and still reject flo
 
 Casey (owner), in the chat of the [claude] top session, at about `2026-11-30T04:10Z`: the directive headed "OWNER DIRECTIVE — RESCOPE (D92), UORBFY04 IN-CONTEXT READ, AND GATE 0". Its Part 1, item 1, verbatim: "Record Owner Decision **D92** (Option B) in: `CHARTER.md` (§3.3), `docs/rules/changes.md`, `docs/integration/DECISIONS.md`, `PLAN.md` (Owner directions + active sequence), `local/bench/INBOX.md` (broadcast to `all` labs)". Before `2026-11-30T04:15:25Z`, to the lab's two questions: "Record as D94 (Recommended)" and "Let it finish (Recommended)".
 
-- `CHARTER.md` (§3.3), `docs/rules/changes.md` and `docs/integration/DECISIONS.md` (row D94) are owner paths named in those words. They carry the owner's terms in quotation marks and mark everything else as the lab's reading.
+- `CHARTER.md` (§3.3), `docs/rules/changes.md` and `docs/integration/DECISIONS.md` (row D94) are owner paths named in those words. `docs/rules/changes.md` and row D94 carry the owner's terms in quotation marks; `CHARTER.md` §3.3 states them in the charter's own wording with the `D94` reference. Everything beyond them is marked as the lab's reading.
 - `AGENTS.md` is not touched. The owner did not name it, and its item 3 still summarizes the old §3.3; where they differ the charter wins. A change to it is left to the owner.
 
 ## Not claimed
