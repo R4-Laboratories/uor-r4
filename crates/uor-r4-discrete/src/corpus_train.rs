@@ -211,15 +211,6 @@ pub fn run(
             let bytes = fs::read(path).map_err(|e| invalid(format!("{}: {e}", path.display())))?;
             let checkpoint: DriverCheckpoint =
                 serde_json::from_slice(&bytes).map_err(|e| invalid(e.to_string()))?;
-            if checkpoint.cursor.accepted_updates == 0
-                && parent
-                    .as_ref()
-                    .is_some_and(|initial| initial.model != checkpoint.model)
-            {
-                return Err(invalid(
-                    "resume before any update differs from its pinned parent",
-                ));
-            }
             driver.restore(checkpoint, 0)?
         }
         None => match parent {

@@ -517,6 +517,7 @@ pub struct PreparedDriver {
     schedule_cycle: u32,
     /// The pinned initial codebook, when the config names one.
     initial_table: Option<Vec<i32>>,
+    continuation_initial_snapshot_sha256: Option<String>,
 }
 
 impl PreparedDriver {
@@ -602,6 +603,7 @@ impl PreparedDriver {
             coordinates,
             schedule_cycle,
             initial_table,
+            continuation_initial_snapshot_sha256: None,
         })
     }
     pub fn config(&self) -> &DriverConfig {
@@ -635,7 +637,7 @@ impl PreparedDriver {
         {
             return Err(invalid("parent checkpoint schema or tokenizer/BOS differs"));
         }
-        let mut model = parent_checkpoint.model;
+        let model = parent_checkpoint.model;
         if corpus::sha256(&serde_json::to_vec(&model).map_err(|e| invalid(e.to_string()))?)
             != parent_checkpoint.model_sha256
             || parent_checkpoint.cursor.accepted_updates > parent_checkpoint.cursor.completed_batches
@@ -644,14 +646,16 @@ impl PreparedDriver {
         {
             return Err(invalid("parent checkpoint model hash or epoch differs"));
         }
-        let snapshot: crate::snapshot::Snapshot =
-            serde_json::from_value(model.clone()).map_err(|e| invalid(e.to_string()))?;
+        let mut snapshot: crate::snapshot::Snapshot =
+            serde_json::from_value(model).map_err(|e| invalid(e.to_string()))?;
         if snapshot.address_metric != self.config.address_metric {
             return Err(invalid("parent checkpoint address metric differs"));
         }
         // Also confirm the inherited forward state remains exportable.
         crate::d11_export::export_d11(&snapshot)?;
-        model["epoch"] = json!(0);
+        snapshot.epoch = 0;
+        let hashes = crate::snapshot::snapshot_hash_domains(&snapshot)?;
+        let model = serde_json::to_value(snapshot).map_err(|e| invalid(e.to_string()))?;
         let checkpoint = DriverCheckpoint {
             schema: CHECKPOINT_SCHEMA.into(),
             lineage: Lineage {
@@ -659,14 +663,14 @@ impl PreparedDriver {
                 ..self.lineage.clone()
             },
             cursor: self.initial_cursor(),
-            model_sha256: corpus::sha256(
-                &serde_json::to_vec(&model).map_err(|e| invalid(e.to_string()))?,
-            ),
+            model_sha256: hashes.model_storage_sha256,
             model,
         };
         self.lineage.parent_checkpoint_sha256 = Some(parent.sha256.clone());
+        self.continuation_initial_snapshot_sha256 = Some(hashes.model_snapshot_sha256);
         if let Err(error) = self.validate_checkpoint(&checkpoint) {
             self.lineage.parent_checkpoint_sha256 = None;
+            self.continuation_initial_snapshot_sha256 = None;
             return Err(error);
         }
         Ok(checkpoint)
@@ -998,6 +1002,14 @@ impl PreparedDriver {
         {
             return Err(invalid("checkpoint model storage hash mismatch"));
         }
+        if let Some(expected) = &self.continuation_initial_snapshot_sha256 {
+            if checkpoint.cursor.accepted_updates == 0
+                && crate::snapshot::stored_snapshot_hash_domains(&checkpoint.model)?
+                    .model_snapshot_sha256 != *expected
+            {
+                return Err(invalid("checkpoint before any update differs from its pinned parent"));
+            }
+        }
         let spec: Spec = serde_json::from_value(
             checkpoint
                 .model
@@ -1314,6 +1326,7 @@ mod tests {
             coordinates,
             schedule_cycle,
             initial_table: None,
+            continuation_initial_snapshot_sha256: None,
         })
     }
     #[test]
@@ -1511,6 +1524,15 @@ mod tests {
         let mut expected_model = checkpoint.model.clone();
         expected_model["epoch"] = json!(0);
         assert_eq!(expected_model, continued.model);
+        let mut explicit = continued.clone();
+        explicit.model["objective_policy"] = json!(ObjectivePolicy::default());
+        explicit.model_sha256 = corpus::sha256(&serde_json::to_vec(&explicit.model).unwrap());
+        next_driver.validate_checkpoint(&explicit)?;
+        let mut wrong = continued;
+        wrong.model["routes"][0] = json!(1);
+        wrong.model_sha256 = corpus::sha256(&serde_json::to_vec(&wrong.model).unwrap());
+        assert!(next_driver.validate_checkpoint(&wrong)
+            .is_err_and(|err| err.to_string().contains("differs from its pinned parent")));
         let pin = pin.sha256;
         let receipt = crate::corpus_train::export_with_checkpoint_pin(&input, &output, Some(&pin))?;
         let bytes = std::fs::read(output).unwrap();
@@ -3449,6 +3471,9 @@ impl PreparedDriver {
         Ok(())
     }
     pub fn new_model(&self, ordinal: usize) -> Result<crate::device::Device> {
+        if self.continuation_initial_snapshot_sha256.is_some() {
+            return Err(invalid("continuation driver must restore its pinned starting checkpoint"));
+        }
         let mut model = crate::device::Device::new_with_position(
             self.config.spec,
             self.config.read_spec,

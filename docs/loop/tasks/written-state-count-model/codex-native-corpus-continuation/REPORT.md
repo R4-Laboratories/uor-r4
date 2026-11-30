@@ -8,6 +8,11 @@ updates. The initial preview also refused the archived config's independent
 codebook pin. For a continuation the parent is the source of the complete
 model state.
 
+[codex] The archived parent and the rebuilt Wick trainer matched geometry,
+ordinary PTX and ordinary cubin. Their full compiled source bindings differ.
+The ordinary device restore requires the full binding, so this pairing cannot
+be used for a fit. The comparison used build metadata without a CUDA context.
+
 ## What changed
 
 [codex] `corpus-train --from-checkpoint PATH SHA256` starts a new corpus
@@ -19,6 +24,11 @@ Existing CUDA device admission still checks source, AOT kernel, geometry,
 and allocation before accepting a restored snapshot. A host-only
 `corpus-preview-continuation` writes the proposed batch-zero checkpoint for
 inspection without opening CUDA or authorizing training.
+
+[codex] The driver checks the parent's typed snapshot hash at zero accepted
+updates. JSON defaults can be written explicitly or omitted. A changed route
+word is refused even with a recomputed storage digest. Older checkpoint JSON
+still decodes and exports. Resume remains tied to its original driver source.
 
 ## Measurements
 
@@ -46,10 +56,11 @@ integer-artifact replay.
 
 ## Still open
 
-[codex] Qualify physical replay at the selected device build before a new
-fit. The corpus used for the metadata preview demonstrates admissibility
-only. The fit still needs a registered corpus mix, retained behavior
-controls, and an independently checked run sheet.
+[codex] Select a parent with the trainer's full compiled binding, recover the
+archived build, or qualify a separate provenance migration before fitting the
+archived parent. The corpus used for the metadata preview demonstrates format
+admissibility. A fit also needs current physical replay, a registered corpus
+mix, retained behavior controls, and an independently checked run sheet.
 
 ## Plain summary
 
