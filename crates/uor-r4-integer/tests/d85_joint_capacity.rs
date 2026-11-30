@@ -7,7 +7,7 @@
 use std::{collections::BTreeMap, error::Error, fs, path::Path};
 use serde::Deserialize;
 use uor_r4_integer::discrete_d11::native_occurrence::{
-    lexical::{Carry, Weights, SCORE_UNIT_Q48, STATE_BYTES, WEIGHT_WORDS},
+    lexical::{source_transport_carry, Carry, Weights, SCORE_UNIT_Q48, STATE_BYTES, WEIGHT_WORDS},
     lexical_commit::LexicalHead,
 };
 
@@ -290,8 +290,10 @@ fn supplied_fixed_state_packet() -> Result<(), Box<dyn Error>> {
 #[derive(Deserialize)]
 struct ArchivedRow {
     split: String,
+    fit_step: usize,
     id: String,
     offset: usize,
+    prefix_len: usize,
     target: u16,
     carry: u16,
     prefix_sha256: String,
@@ -326,11 +328,7 @@ fn archived_member(root: &Path, manifest: &str, name: &str, limit: usize)
     Ok(bytes)
 }
 
-#[test]
-#[ignore = "reads explicitly supplied, already-opened 4420 fit-only prior archive"]
-fn archived_4420_masked_joint_witness() -> Result<(), Box<dyn Error>> {
-    let directory = std::env::var_os("D85_4420_PRIOR_DIR").ok_or("D85_4420_PRIOR_DIR is required")?;
-    let root = Path::new(&directory);
+fn load_archived_prior(root: &Path) -> Result<(Vec<Roots>, Vec<ArchivedRow>, Vec<Row>), Box<dyn Error>> {
     let manifest_path = root.join("members.sha256");
     if fs::metadata(&manifest_path)?.len() > 8192 { return Err("manifest too large".into()); }
     let manifest = fs::read(&manifest_path)?;
@@ -374,14 +372,18 @@ fn archived_4420_masked_joint_witness() -> Result<(), Box<dyn Error>> {
     assert_eq!(offsets.len(),8);
     assert_eq!(eos,8);
     checked_roster(&roots,&rows);
+    Ok((roots, index, rows))
+}
+
+fn report_archived(roots: &[Roots], index: &[ArchivedRow], rows: &[Row], arm: &str) {
     let bound_json = |b: &Bound| serde_json::json!({
         "row":b.row,"case_id":index[b.row].id,"offset":index[b.row].offset,
         "prefix_sha256":index[b.row].prefix_sha256,"target":rows[b.row].target,
         "rival":b.rival,"minimum":b.minimum,"terms":b.terms,"box_max":ceiling(&b.terms)
     });
-    let result = match solve(&roots, &rows) {
+    let result = match solve(roots, rows) {
         Outcome::Witness(bank) => {
-            let ids = winners(&roots,&rows,&bank);
+            let ids = winners(roots, rows, &bank);
             serde_json::json!({"status":"WITNESS","words":bank.as_slice(),"winners":ids})
         }
         Outcome::Impossible { first, opposite } => serde_json::json!({
@@ -391,11 +393,148 @@ fn archived_4420_masked_joint_witness() -> Result<(), Box<dyn Error>> {
         Outcome::Inconclusive => serde_json::json!({"status":"INCONCLUSIVE","max_passes":MAX_PASSES})
     };
     println!("{}", serde_json::json!({
-        "schema":"d85-joint-4420-masked-certificate-v1",
+        "schema":"d85-joint-4420-fixed-state-certificate-v2","arm":arm,
         "artifact_sha256":PRIOR_ARTIFACT,"tokenizer_sha256":PRIOR_TOKENIZER,
         "prior_manifest_sha256":PRIOR_MANIFEST,"rows":rows.len(),"eos_targets":eos,
         "comparisons":rows.len()*(VOCAB-2),"verdict":result,
-        "scope":"canonical original IDs; unchanged prior and base carry; one shared signed bank; no autonomous generation"
+        "scope":"canonical original IDs; unchanged prior and supplied effective carry; one shared signed bank per arm; no autonomous generation"
     }));
+}
+
+#[test]
+#[ignore = "reads explicitly supplied, already-opened 4420 fit-only prior archive"]
+fn archived_4420_masked_joint_witness() -> Result<(), Box<dyn Error>> {
+    let directory = std::env::var_os("D85_4420_PRIOR_DIR").ok_or("D85_4420_PRIOR_DIR is required")?;
+    let (roots, index, rows) = load_archived_prior(Path::new(&directory))?;
+    report_archived(&roots, &index, &rows, "masked");
+    Ok(())
+}
+
+// The full-prior export replayed these exact teacher rows on CUDA before
+// sealing. Join only its already-opened fit rows; never open a held panel.
+const PARENT_MANIFEST: &str =
+    "e9af64fa9d0fe89dcf05312a4aeff8ccd7dff1890d92d246ca5a8978cffe1f07";
+const PARENT_STEPS: usize = 670;
+
+#[derive(Debug, Clone, Deserialize)]
+struct TeacherEvaluation {
+    carry_code: u16,
+    applied_carry: u16,
+    source_route: u8,
+    source_carry: u16,
+    frozen_token: u16,
+    gold_prior_q48: u64,
+    gold_addresses: [u16; 4],
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct TeacherRow {
+    step: usize,
+    turn_id: String,
+    target: u16,
+    prefix_len: usize,
+    source_route: u8,
+    source_carry: u16,
+    evaluation: TeacherEvaluation,
+}
+
+fn exposed_rows(
+    roots: &[Roots],
+    index: &[ArchivedRow],
+    base: &[Row],
+    teacher: &[TeacherRow],
+) -> Result<Vec<Row>, Box<dyn Error>> {
+    if index.len() != base.len() || teacher.len() != PARENT_STEPS
+        || teacher.iter().enumerate().any(|(i, t)| i != t.step)
+    {
+        return Err("teacher roster or order differs".into());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    index.iter().zip(base).map(|(meta, row)| {
+        if !seen.insert(meta.fit_step) {
+            return Err("duplicate fit step".into());
+        }
+        let t = teacher.get(meta.fit_step).ok_or("fit step out of bounds")?;
+        let e = &t.evaluation;
+        if t.turn_id != meta.id || t.target != row.target
+            || t.prefix_len != meta.prefix_len || t.source_route > 2
+            || e.source_route != t.source_route || e.source_carry != t.source_carry
+            || e.carry_code != row.carry || e.frozen_token != meta.prior_winner
+            || e.gold_prior_q48 != row.priors[row.target as usize]
+            || (t.source_route != 1 && t.source_carry != 0)
+        {
+            return Err("teacher identity, prior, or route differs".into());
+        }
+        let effective = if t.source_route == 1 {
+            source_transport_carry(t.source_carry, row.carry)
+        } else {
+            row.carry
+        };
+        if e.applied_carry != effective || e.gold_addresses !=
+            Carry::from_packed(effective).addresses(roots[row.target as usize])?
+        {
+            return Err("served source transport or gold addresses differ".into());
+        }
+        Ok(Row { carry: effective, ..row.clone() })
+    }).collect()
+}
+
+#[test]
+fn exposed_join_replays_served_transport_and_refuses_mismatched_archive() {
+    let roots = fixture_roots();
+    let base = [fixture(0, 2)];
+    let effective = source_transport_carry(1, 0);
+    assert_ne!(effective, 0);
+    let index = [ArchivedRow {
+        split: "fit".into(), fit_step: 9, id: "fixture".into(), offset: 0,
+        prefix_len: 2, target: 2, carry: 0, prefix_sha256: "0".repeat(64),
+        prior_winner: 1, prior_winner_mass_q48: base[0].priors[1], prior_ties: 2,
+    }];
+    let mut teacher: Vec<_> = (0..PARENT_STEPS).map(|step| TeacherRow {
+        step, turn_id: "fixture".into(), target: 2, prefix_len: 2,
+        source_route: 1, source_carry: 1,
+        evaluation: TeacherEvaluation {
+            carry_code: 0, applied_carry: effective, source_route: 1, source_carry: 1,
+            frozen_token: 1, gold_prior_q48: base[0].priors[2],
+            gold_addresses: Carry::from_packed(effective).addresses(roots[2]).unwrap(),
+        },
+    }).collect();
+    let rows = exposed_rows(&roots, &index, &base, &teacher).unwrap();
+    assert_eq!(rows[0].carry, effective);
+    assert!(matches!(solve(&roots, &rows), Outcome::Witness(_)));
+    teacher[9].evaluation.applied_carry = 0;
+    assert!(exposed_rows(&roots, &index, &base, &teacher).is_err());
+    teacher[9].source_route = 2;
+    teacher[9].source_carry = 0;
+    teacher[9].evaluation.source_route = 2;
+    teacher[9].evaluation.source_carry = 0;
+    teacher[9].evaluation.gold_addresses = Carry::from_packed(0).addresses(roots[2]).unwrap();
+    assert_eq!(exposed_rows(&roots, &index, &base, &teacher).unwrap()[0].carry, 0);
+    teacher[9].turn_id = "wrong".into();
+    assert!(exposed_rows(&roots, &index, &base, &teacher).is_err());
+}
+
+#[test]
+#[ignore = "requires the pinned 4420 fit prior and 4418 parent teacher archive"]
+fn archived_4420_exposed_joint_witness() -> Result<(), Box<dyn Error>> {
+    let prior = std::env::var_os("D85_4420_PRIOR_DIR").ok_or("D85_4420_PRIOR_DIR is required")?;
+    let parent = std::env::var_os("D85_4418_PARENT_DIR").ok_or("D85_4418_PARENT_DIR is required")?;
+    let (roots, index, base) = load_archived_prior(Path::new(&prior))?;
+    let parent = Path::new(&parent);
+    let manifest_path = parent.join("members.sha256");
+    if fs::metadata(&manifest_path)?.len() > 32 * 1024 { return Err("parent manifest too large".into()); }
+    let manifest = fs::read(manifest_path)?;
+    assert_eq!(digest(&manifest), PARENT_MANIFEST);
+    let manifest = std::str::from_utf8(&manifest)?;
+    for (arm, name) in [
+        ("441600-exposed", "441600-exposed-teacher.jsonl"),
+        ("441601-exposed", "441601-exposed-teacher.jsonl"),
+    ] {
+        let bytes = archived_member(parent, manifest, name, 4 * 1024 * 1024)?;
+        let teacher: Vec<TeacherRow> = std::str::from_utf8(&bytes)?.lines()
+            .map(serde_json::from_str).collect::<Result<_, _>>()?;
+        let rows = exposed_rows(&roots, &index, &base, &teacher)?;
+        report_archived(&roots, &index, &rows, arm);
+    }
     Ok(())
 }
