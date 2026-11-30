@@ -973,6 +973,7 @@ async function generateWithButterflyV4({ prompt, messages, maxNewTokens }) {
     tokenCount: result.tokenCount,
     stopReason: result.stop,
     promptTokens: result.promptIds.length,
+    promptIds: result.promptIds,
     replyIds: result.ids,
     replyBytes: result.bytes,
     tokensPerSec: result.tps ?? null,

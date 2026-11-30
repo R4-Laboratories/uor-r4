@@ -467,6 +467,8 @@ pub fn wasm_bfy4_reply(handle: u32, messages: &[u8], cap: u32) -> Result<String,
             "stop": reply.stop.name(),
             "bytes": chat.decode(&reply.ids),
             "cap": cap,
+            "checkpoint_sha256": chat.checkpoint_sha256(),
+            "tokenizer_sha256": chat.tokenizer_sha256(),
         });
         serde_json::to_string(&out).map_err(|e| e.to_string())
     })

@@ -119,8 +119,9 @@ async function onMessage(data) {
                 durationSec,
                 // Every prompt token and every reply token is one step of the same transition.
                 tps: durationSec > 0 ? stepped / durationSec : null,
-                checkpointSha256: bound.checkpointSha256,
-                tokenizerSha256: bound.tokenizerSha256,
+                // The hashes the engine computed from the bytes it holds, not the pins it was given.
+                checkpointSha256: out.checkpoint_sha256,
+                tokenizerSha256: out.tokenizer_sha256,
             });
             return;
         }

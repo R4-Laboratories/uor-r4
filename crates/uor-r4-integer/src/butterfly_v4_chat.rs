@@ -54,6 +54,9 @@ pub struct ChatModel {
     model: ButterflyV4Prepared,
     tokenizer: ByteBpeTokenizer,
     vocab: usize,
+    // The SHA-256 of the bytes actually loaded, computed here, not copied from the caller.
+    checkpoint_sha256: String,
+    tokenizer_sha256: String,
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -75,10 +78,12 @@ impl ChatModel {
         if tokenizer.len() > MAX_TOKENIZER_BYTES {
             return Err(format!("tokenizer exceeds {MAX_TOKENIZER_BYTES} bytes"));
         }
-        if sha256_hex(tokenizer) != tokenizer_sha256 {
+        let tokenizer_hex = sha256_hex(tokenizer);
+        if tokenizer_hex != tokenizer_sha256 {
             return Err("tokenizer SHA-256 mismatches its trusted pin".into());
         }
-        if sha256_hex(checkpoint) != checkpoint_sha256 {
+        let checkpoint_hex = sha256_hex(checkpoint);
+        if checkpoint_hex != checkpoint_sha256 {
             return Err("checkpoint SHA-256 mismatches its trusted pin".into());
         }
         let raw = ButterflyV4Model::from_bytes(checkpoint).map_err(|e| e.to_string())?;
@@ -99,7 +104,19 @@ impl ChatModel {
             model,
             tokenizer,
             vocab,
+            checkpoint_sha256: checkpoint_hex,
+            tokenizer_sha256: tokenizer_hex,
         })
+    }
+
+    /// SHA-256 of the checkpoint bytes this model was built from.
+    pub fn checkpoint_sha256(&self) -> &str {
+        &self.checkpoint_sha256
+    }
+
+    /// SHA-256 of the tokenizer bytes this model was built from.
+    pub fn tokenizer_sha256(&self) -> &str {
+        &self.tokenizer_sha256
     }
 
     pub fn vocab(&self) -> usize {
@@ -307,6 +324,66 @@ mod tests {
     }
 
     #[test]
+    fn reply_follows_a_proposal_that_changes_with_each_token() -> Result<()> {
+        // Untouched random toys propose a different id after each token, so an extra, missing or
+        // reordered step changes the ids. Each reply must equal the hand-stepped reference: the
+        // proposal after the last prompt token first, then the proposal after each emitted id.
+        let tokenizer = fixture_tokenizer();
+        let mut varied = 0;
+        for seed in 1..=8 {
+            let artifact = ButterflyV4Model::new(ButterflyV4Config {
+                vocab: 259,
+                dim: 16,
+                layers: 2,
+                reglu_branches: 2,
+                pkm_heads: 2,
+                pkm_sub_keys: 4,
+                loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 4 },
+                seed,
+            })
+            .unwrap()
+            .to_bytes();
+            let chat = bound(&artifact, &tokenizer)?;
+            let prefix = chat.encode(MESSAGES)?;
+            let reply = chat.reply(&prefix, 12)?;
+            let reference = ButterflyV4Model::from_bytes(&artifact).map_err(|e| e.to_string())?;
+            let mut state = reference.new_session();
+            // proposals[i] is the reference's greedy proposal after stepping token i of
+            // prompt + reply.
+            let mut proposals = Vec::new();
+            for &id in prefix.iter().chain(&reply.ids) {
+                proposals.push(
+                    reference
+                        .step(id, &mut state)
+                        .map_err(|e| e.to_string())?
+                        .greedy_token,
+                );
+            }
+            let first = prefix.len() - 1;
+            for (k, &id) in reply.ids.iter().enumerate() {
+                assert_eq!(proposals[first + k], id, "seed {seed}, reply id {k}");
+            }
+            let after_last = *proposals.last().unwrap();
+            match reply.stop {
+                Stop::Eos => assert_eq!(after_last, EOS, "seed {seed}"),
+                Stop::InvalidBos => assert_eq!(after_last, BOS, "seed {seed}"),
+                Stop::Cap => assert_eq!(reply.ids.len(), 12, "seed {seed}"),
+            }
+            let mut distinct = reply.ids.clone();
+            distinct.sort_unstable();
+            distinct.dedup();
+            if distinct.len() >= 3 {
+                varied += 1;
+            }
+        }
+        assert!(
+            varied > 0,
+            "no seed gave a reply of three or more distinct ids"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn stops_on_eos_without_emitting_it() -> Result<()> {
         let tokenizer = fixture_tokenizer();
         // Winner EOS: the identity permutation leaves EOS in the first slot.
@@ -331,11 +408,25 @@ mod tests {
         let mut changed = artifact.clone();
         let last = changed.len() - 1;
         changed[last] ^= 1;
-        assert!(ChatModel::load(&changed, &pin, &tokenizer, &tpin).is_err());
+        assert_eq!(
+            ChatModel::load(&changed, &pin, &tokenizer, &tpin)
+                .err()
+                .as_deref(),
+            Some("checkpoint SHA-256 mismatches its trusted pin")
+        );
         let mut changed_tok = tokenizer.clone();
         changed_tok.push(b' ');
-        assert!(ChatModel::load(&artifact, &pin, &changed_tok, &tpin).is_err());
+        assert_eq!(
+            ChatModel::load(&artifact, &pin, &changed_tok, &tpin)
+                .err()
+                .as_deref(),
+            Some("tokenizer SHA-256 mismatches its trusted pin")
+        );
         let chat = ChatModel::load(&artifact, &pin, &tokenizer, &tpin)?;
+        assert_eq!(
+            (chat.checkpoint_sha256(), chat.tokenizer_sha256()),
+            (pin.as_str(), tpin.as_str())
+        );
         assert!(chat.encode(b"[]").is_err());
         assert!(chat
             .encode(br#"[{"role":"assistant","content":"x"}]"#)
