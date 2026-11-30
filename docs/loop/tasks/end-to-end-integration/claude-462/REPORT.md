@@ -15,7 +15,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   | 6, S exact | ≥ 48 | 41 | 0 | no |
   | 7, ablated ≤ `nokv` + 5 on M and Q | | ablated 0 and 0 | | yes |
 
-- **Every prediction for `kv-ptr` missed low except M and S.** M exact 17 sits inside the predicted 10–45; S 41 sits below the predicted 45–62. W (2, predicted 5–35), P copied (4, predicted 20–55) and Q copied (1, predicted 10–45) are all below their ranges.
+- **Most predictions for `kv-ptr` missed low.** Only M exact (17, predicted 10–45) and Q exact (1, predicted 0–30) fell inside their ranges. S (41, predicted 45–62), W (2, predicted 5–35), P copied (4, predicted 20–55), P exact (4, predicted 5–40) and Q copied (1, predicted 10–45) are all below theirs.
 - **[claude] Spans: the copy now runs on for a few pieces, then stops.** The claude-459 file stopped after the first piece ("pantoscope" → "… is p."). This file finishes 17 M values and stops part-way in 12 more ([`evidence/run1/kv-ptr-M-client-score.json`](evidence/run1/kv-ptr-M-client-score.json)):
 
   | Expected | Reply |
@@ -65,7 +65,7 @@ All on Wick's 4090, $0, no pod. `kv-ptr` sha `edd9c88e…e3bf`, `nokv` `0885199b
 | S | `kv-ptr` | 41 | 17 | 50 | 64 | 18,853 / 16,680 | 53/64 | 28,027 |
 | M | `kv-ptr` | 17 | 4 | 20 | 64 | 18,801 / 16,796 | 54/64 | 28,505 |
 | W | `kv-ptr` | 2 | 0 | 2 | 64 | 18,823 / 16,765 | 53/64 | 28,627 |
-| P | `kv-ptr` | 4 | – | 4 | 0 | 19,313 / 16,927 | 15/64 | 10,294 |
+| P | `kv-ptr` | 4 | 1 | 4 | 0 | 19,313 / 16,927 | 15/64 | 10,294 |
 | Q | `kv-ptr` | 1 | 0 | 1 | 0 | 19,313 / 16,896 | 17/64 | 10,827 |
 | all five | `nokv` | 0 | 0 | 0 | 64 (S, M, W), 0 (P, Q) | 0 / 0 | ≤ 1/64 | 0 |
 | all five | `kv-ptr-ablated` | 0 | 0 | 0 | 64 (S, M, W), 0 (P, Q) | 0 / 0 | ≤ 2/64 | as `kv-ptr` |
@@ -88,14 +88,14 @@ All on Wick's 4090, $0, no pod. `kv-ptr` sha `edd9c88e…e3bf`, `nokv` `0885199b
 - `native-space-cycle`: the integer state, operator and file format are claude-459's. Training and serving use the same typed operators. The replay is bit-identical across the Wick CPU, CUDA and the M1, reads and gates included.
 - **Pre-registration (§4.5):** one non-author FIT review, rated FIT, with its own leak check (320 held-out words against every training string: empty). Its three fixes were made before the run (the metric guard, rule 7's metric named, scripts and binaries hashed).
 - **Rivals, as the sheet set them:**
-  - **R1 (one token, then the frame):** the literal form is falsified. The copy now runs past the first piece (17 exact on M). A weaker form holds: forced argmax 54/64, but the span stops part-way, and only on spans the head has stored does it finish reliably.
-  - **R2 (piece memory, not copy):** falsified on held-out M: `nokv` 0 and ablated 0, so the 17 come through the pointer. On training values, though, the head does store spans (`nokv` 78/170 two-word training values). That is the mechanism of the failure, not of the gain.
-  - **R3 (copy needs a trained reply frame):** supported. P 4 and Q 1 copied, with training-prose frames from other passages in the replies.
+  - **R1 (one token, then the frame):** neither falsified (the falsifier is M exact ≥ 32; M is 17) nor supported as the sheet wrote it (the support test needs first-token truncation; the replies now stop after several pieces, "pyridinium" → "pyridin"). Forced argmax is 54/64. **[claude] Reading, set after the run:** a weaker form of R1 fits, in which the copy continues a few pieces and only spans seen in training finish reliably.
+  - **R2 (piece memory, not copy):** the sheet's falsifier (rules 2 and 7 both hold) is not met, because rule 2 missed. R2's predicted signature is absent on held-out sets: `nokv` 0 and ablated 0 everywhere, so the 17 M answers come through the pointer. On training values, in this configuration, the head alone does produce whole spans (`nokv` 78/170 two-word training values).
+  - **R3 (copy needs a trained reply frame):** not falsified (the falsifier is P and Q copied ≥ 32). Its full signature also needs M to pass, which it did not. P 4 and Q 1 copied, with training-prose frames from other passages in the replies.
   - **R4 (mixing costs single-token copy):** supported. S 41 < 48.
 
 ## Still open
 
-- **The sheet's §6 branches that apply:** "M fails with R1's signature" (in its weaker form) and "P or Q fail" (R3), with S regressed. The first says the next step is a design unit, not a run: a read that steps on to the next passage position after a copied token. One next step is proposed to the owner in the PR, not run.
+- **The sheet's §6 branches that apply:** "M fails with R1's signature" (in the weaker form read after the run, not as the sheet wrote it) and "P or Q fail" (R3), with S regressed. The first says the next step is a design unit, not a run: a read that steps on to the next passage position after a copied token. One next step is proposed to the owner in the PR, not run.
 - **No variant was run.** More steps, a different mix or more prose frames would each be a new configuration; the abandon rule ends the unit here. A low score is a measurement of this configuration, not a closed mechanism (§4.1).
 - **Under-fit.** Pool A 444/512 against Gate 0c's 512/512 means this budget did not fit the mixed data. It does not explain held-out W 2/64 against training two-word 151/170.
 - **The panel instrument from claude-461** (the client refuses consecutive user turns) is unchanged.
@@ -105,4 +105,4 @@ All on Wick's 4090, $0, no pod. `kv-ptr` sha `edd9c88e…e3bf`, `nokv` `0885199b
 
 Gate 0c taught the model to copy one new word from a passage. claude-461 found it copies only the first piece of a longer word, and cannot find the word in new kinds of sentences. This run retrained the same model on longer words and new sentences to see whether that fixes both.
 
-It helps a little and costs something. On longer words in familiar sentences it now gets 17 of 64 right, up from 0, and often copies a few pieces before stopping ("pyridinium" → "pyridin"). Two-word answers and new kinds of sentences stay near zero: in new prose it answers with a sentence borrowed from another training story. Its old single-word skill dropped from 59 to 41 of 64. The model can produce its training words even without the copy, but it does not continue a copy of a new word, so the next step is a change to how the copy moves along the passage, not more training.
+It helps a little and costs something. On longer words in familiar sentences it now gets 17 of 64 right, up from 0, and often copies a few pieces before stopping ("pyridinium" → "pyridin"). Two-word answers and new kinds of sentences stay near zero: in new prose it answers with a sentence borrowed from another training story. Its old single-word skill dropped from 59 to 41 of 64. The model can produce its training words even without the copy, but in this run it did not continue a copy of a new word, so the proposed next step is a change to how the copy moves along the passage, not more training.
