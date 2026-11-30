@@ -17,7 +17,7 @@ message histories for standalone D11. It uses the same literal-role encoder
 and checks the artifact's tokenizer digest. Existing raw snapshot exports still
 omit the optional digest.
 
-## Measurements and checks
+## Checks run at the head
 
 [codex] The export tests passed 7/7. The checkpoint test reopened the artifact in
 the integer model and verified the digest and full snapshot round trip. The
@@ -32,9 +32,19 @@ updates. Both artifacts opened with tokenizer
 All six checkpoint/history runs produced exactly the same prompt and generated
 IDs as their raw-ID controls. These are serving receipts.
 
+## Skills used
+
+[codex] The native-space-cycle skill guided the tokenizer binding and the
+check that model words round-trip unchanged.
+
 ## Still open
 
 [codex] The ordinary client can now expose what a corpus checkpoint learned
 without a custom repackager. The published training and serving claims still
 need field-level device replay for the chosen configuration. This patch supplies
 no native model-quality or milestone result.
+
+## Plain summary
+
+[codex] The normal client can now open the saved corpus model and replay
+conversation history. The tested model still gives unusable replies.
