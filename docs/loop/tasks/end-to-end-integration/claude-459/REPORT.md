@@ -49,6 +49,10 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 
 The bars are the owner's: `kv-ptr` ≥ 32/64 facts and ≥ 16/32 pairs; `nokv` ≤ `kv-ptr` − 20; `kv-ptr-ablated` at `nokv`'s level (≤ `nokv` + 5); 0 GPU↔CPU↔M1 diffs.
 
+- **How the bars were read.** The "+ 5" tolerance is the lab's pre-registered reading of "at `nokv`'s level" ([SHEET.md](gate0c/SHEET.md) §4, as in Gate 0b). Here it is not used: both arms score 0/64.
+- **The ablated gate was read on real steps.** It reads 0 on 64 fact steps (not on zero steps) and on 956 frame steps.
+- **Where the M1 leg is checked.** `run.sh` checks the GPU↔CPU leg on Wick. The M1 leg is a separate digest comparison, made after the run, in [`evidence/m1/verdict-final.json`](evidence/m1/verdict-final.json).
+
 | | `kv-ptr` | `nokv` | `kv-ptr-ablated` |
 |---|---|---|---|
 | Pool B facts (exact reply to EOS) | **59/64** | 0/64 | 0/64 |
