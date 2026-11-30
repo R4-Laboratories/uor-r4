@@ -152,6 +152,17 @@ Passed:
 - **The seal.** I have not opened the literals, the sealed files, the formatted panel or the draw author's transcript. The script prints counts and hashes, never a prompt or a reply's words; the replies stay in the report files on wick.
 - No milestone field moves in this sheet. A PASS puts a card to the top session; it does not write `milestones.json`.
 
+## Rehearsal, bar (a) (30 Nov 2026 UTC, `runs/gate0`)
+
+Run once, after the commit that made this sheet FIT (`a17e37d6f4e6`), by script `9e23ceba70c7…`; written here before the gate mode is started. Read from `bar.json` and its two wrong readings, not from the log.
+
+- **(a) holds.** `bar.json`: `pass` true, all 22 lines of `b` true, `c` true (`c_counts_met` and `c_bar_met` true, no instrument fault), every line of `d` true. Numbers as sheet 1's on `dev-e`: C `248` exact, `120` pairs, `248` rows; table control `0` and `0` (`256` prompts differ); frame control `0` pairs and `64` rows (`256` differ); N `0` and `0`, the first id right on `256`; swapped `0` and `0`; the four heuristic replies `0` hits each.
+- **The bar check fails when it should.** With the frame control's grade handed in as C's: `pass` false, `c` false, `d.frame_control` false, `b` still holds. With a wrong SHA-256 for C: `pass` false, `c` false, and in `b` the two reader lines false (`c_reader_is_c`, `artifact_reader_is_c`).
+- The script wrote `rehearsal-ok` holding its own SHA-256. Eleven pins held. The run's processes peaked at `314` MiB on the card, beside the owner's server.
+- Log SHA-256 `680c9fb5e2d27014d59b5d6fdc3da623d884658e1c5f2761236e9c58dff1ad80`; the list of its 17 output files `ff4ed28631ef94160c0643c194486300e954f08f397bb23230466d1cce3450bf`; `bar.json` `b4121196d16766bc6b9bf358237ba1ff021154d1f6f9704d165a75b54b02f193`.
+
+The rehearsal tests the script on a panel sheet 1 already read. It says nothing about the reader on new values.
+
 No other lab has read this sheet.
 
 TEST FITNESS: FIT - read 2, a fresh-context reader that is not the author (same lab, claude), with six notes and no blocker; read 1 was NOT_FIT and its two blockers are fixed above. The script changed after read 2 on that read's notes and has had no third read. No other lab has read this sheet.
