@@ -140,7 +140,7 @@ ORDER plan step 4. A toy conversation of `47` tokens: a two-token key, one of `6
 - **What the check does not show.** It is a toy with one fact, one fixed key and a `64`-value answer set. It says nothing about ordinary conversations; that is the GPU run's question.
 - **A number that cuts the other way.** Trained without the table, the model reaches `79` of `256` at `10,000` steps, against `4` to `6` at the shorter rungs. On this toy the stack's own carry can move part of the value across `40` tokens when it is trained long enough. So "this stack cannot carry a fact at all" is not what the toy shows; "it has not learned to on real conversations" is what `claude-448` measured (`0` of `256`).
 
-## Merge with main while the run is live (30 November, 07:10 UTC)
+## Merge with main while the run is live (30 November, 07:05 UTC)
 
 Main gained the in-context read of unit `claude-457` in `butterfly_rotor_v4.rs`, the file where this unit adds the look-back read, and PR 241 could no longer merge. Main at `a61b46726d96203cac2e7b7d59e296795d53c360` is merged into the branch at `bf025b5eaf199841eaf1feca8a5379c9377bdda9`. The pod was not touched: it trains from `67e6fc8d18df432f53c29653d2028a0fd92a953b` and nothing on it was rebuilt.
 
