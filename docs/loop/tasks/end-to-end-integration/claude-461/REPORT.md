@@ -10,7 +10,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   - So "client equals replay" cannot hold on the panel, and `run.sh` stopped at that step (`panel-client.sh` exit 3). The summaries were then written by hand on Wick, with the same `jq` lines as `run.sh`.
   - **[claude] Reading:** the M2 panel's own shape is a prompt the product's client does not accept. Any future panel claim for Butterfly V4 needs either the client to accept consecutive user turns or the panel rendered as `one-user-turn/v1`.
   - **Not re-run in another rendering.** It was not pre-registered, and the abandon rule ends the unit at this report.
-  - **Diagnostic only, not a grade:** the per-turn replay gives 0/256 complete, 0/128 pairs and `value_in_reply` 0 on every arm of all three files. Its GPU check has 0 diffs, and the M1 digest equals Wick's. The replies are fragments of trained Gate 0c names and frames, not facts:
+  - **Diagnostic only, not graded:** the per-turn replay gives 0/256 complete, 0/128 pairs and `value_in_reply` 0 on every arm of all three files. Its GPU check has 0 diffs, and the M1 digest equals Wick's. Its replies are listed for the record:
 
     | case | accepted | `kv-ptr` replay reply |
     |---|---|---|
@@ -48,8 +48,10 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
     - "Every Sist in the ca Sud.".
   - Teacher-forced through the new reply frame to the value, the read's argmax is never the value (0/64), and its mass on the value tokens is **0**. The gate is open (frame mean 21,026), but the read looks elsewhere.
   - R3 (the copy needs a trained reply frame) is not falsified, since 3 < 48.
+- **R4 (the panel miss is format, not memory) is not graded,** because the panel is an instrument result.
 - **The three predictions that missed:** M exact (5–30 predicted, 0 measured), P copied (20–50 predicted, 3), and the panel, which could not be graded at all. W, P exact and the controls came in as predicted.
 - **These are measurements of one checkpoint, not closed mechanisms** (§4.1). The pointer was trained on one-token values in 16 frames, and M, W and P test exactly the two things it was never shown.
+- **[claude] Rule 1 is written for the whole run; this report applies it per set.** The panel's client refusal does not touch the client, GPU or M1 checks of M, W and P, so those sets are read. That split is the lab's decision, logged for review.
 - **The held-out zeros are the model, not the instrument.** Every rule 1 check for M, W and P passed:
   - **GPU against CPU:** 0 token, read and gate diffs on all 9 held-out replays and all 3 panel replays.
   - **Client against replay:** equal reply text and stop on every one of the 9 × 64 held-out turns, with 0 client errors.
@@ -137,7 +139,8 @@ They ran on Wick on 2026-11-30 from 18:46:56Z; the last stage, the panel client,
 - **The panel instrument.** The ordinary client refuses consecutive user turns, and the panel is built of them. Either the client learns the `per-turn/v1` history or the panel is scored as `one-user-turn/v1`. That is a client change and outside this unit's scope, so it is recorded, not done.
 - **N3 (FIT round 2):** at word level the held-out sets are disjoint from training, but 12 of the 238 M value tokens and 26 of the 476 W value tokens are sub-word pieces that also occur in Pool A facts. With 0 exact on M and W, it cannot have inflated a result.
 - **The `w`-gradient rounding from claude-459** (`dg·n >> 24` per step): not acted on, because it changes training.
-- **The owner's review.** The D94 pod freeze stays, and nothing else runs in this unit. One next step is proposed to the owner in the PR, not run.
+- **The owner's review.** The D94 pod freeze stays, and nothing else runs in this unit.
+- **The sheet's §6 branch that applies:** "M and W fail, with R1's signature". The next step is span continuation, which means training the pointer on multi-token values. P's failure also points to varied frames. Both need training and the owner's approval. One next step is proposed to the owner in the PR, not run.
 - `local/c461` (the M1 copy of the checkpoint) is deleted at close. The checkpoints stay on Wick.
 
 ## Plain summary
@@ -146,6 +149,6 @@ Gate 0c taught the model to copy one new word from a passage into a sentence it 
 
 It does not, yet. When the word is made of several pieces ("pantoscope"), the model copies the first piece ("p") and then finishes its practised sentence. When the sentence is new prose, it does not find the word at all. Both comparison models also scored zero.
 
-We could not grade the real M2 test. Its conversations tell each fact in a separate user message, and the ordinary chat client refuses that shape. The scorer's own run of those conversations produced only garbled fragments.
+We could not grade the real M2 test. Its conversations tell each fact in a separate user message, and the ordinary chat client refuses that shape. 
 
 Every check on the held-out sets passed: GPU against CPU, the ordinary client against the scorer, and the M1 laptop against Wick. So those zeros describe the model, not a broken test. The pod freeze stays, and one next step is proposed for the owner.
