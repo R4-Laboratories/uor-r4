@@ -9,8 +9,11 @@ set -euo pipefail
 #   GPU 0: `c0`, the control (no look-back table).
 #   GPU 1: `lb`, the same shape with the look-back table. Before it starts, the saved control's
 #          own command runs on GPU 1 to its step-100 line and must print the saved lines.
+# Both arms read the same told-fact slice in the fine-tune (ORDER Amendment 5): the last
+# 10,157,943 tokens of the 50M fine-tune span are the slice, the rest is TRAIN as before. The
+# pretrain is untouched. `UOR_454_RECALL_DIR` names the folder that holds the slice's two files.
 # `UOR_454_STOP_AFTER=gate1|gate2|smoke` stops early; `smoke` runs both arms end to end on a
-# tiny budget and checks what the long run relies on.
+# small budget and checks what the long run relies on.
 # This file is `../claude-448/full/dispatch.sh` with the arm table, the budget and the smoke
 # stage changed; the build, audit, prefix and sealing sections are that file's, line for line.
 # Sealed `dev-test.*` is NEVER opened and is not on the pod.
@@ -26,6 +29,19 @@ ARM_GPU1="${7:-lb}"
 # L-002: refuse writing into an existing/sealed report root
 if [[ -e "$OUT_DIR" ]]; then
   echo "ERROR: OUT_DIR already exists (L-002 refuse overwrite): $OUT_DIR" >&2
+  exit 1
+fi
+
+# Told-fact slice (ORDER Amendment 5). The trainer pins the two files by these hashes; they are
+# checked here too, before the build and before OUT_DIR exists, so a wrong file stops the launch
+# in its first second.
+RECALL_DIR="${UOR_454_RECALL_DIR:?missing UOR_454_RECALL_DIR: the folder that holds the told-fact slice}"
+RECALL_TOKENS=10157943
+RECALL_TOKENS_SHA256=b6a2fbce62b89293ab8bf707689c6ef4f3a8ce13f96f88a46feb8026595f7ebb
+RECALL_MASK_SHA256=a543b6b31ed7461e9d69cf4d606b8bef427639207440dd896831064ee75940f1
+if ! printf '%s  %s\n%s  %s\n' "$RECALL_TOKENS_SHA256" "$RECALL_DIR/tokens.u16" "$RECALL_MASK_SHA256" "$RECALL_DIR/response_mask.u8" \
+     | sha256sum -c - > /dev/null; then
+  echo "FATAL: the told-fact slice in $RECALL_DIR does not hash to its pins" >&2
   exit 1
 fi
 
@@ -213,6 +229,8 @@ fi
 # and schedule; the one difference between the arms is `--lookback`. The arm table:
 #   c0  D=1024 L=6 sk=16  band 0  sorted table  no look-back table   (the control)
 #   lb  D=1024 L=6 sk=16  band 0  sorted table  look-back table
+# Both arms get the same three `--sft-mix-*` flags, so both fine-tune on the same told-fact
+# slice. The prefix command further down does not: it is the saved control's own command.
 # ---------------------------------------------------------------------------
 BATCH=170
 PRETRAIN_TOKENS=200000000
@@ -249,13 +267,14 @@ fi
 run_arm() {
   local DEV="$1" ARM="$2" ROOT="$3" PT="$4" PS="$5" ST="$6" LOOK NAME
   read -r LOOK NAME <<< "$(arm_params "$ARM")"
-  echo "=== [GPU $DEV] Arm $ARM: $NAME ($PT unique TRAIN in $PS stages + $ST 4x-EOS SFT, batch $BATCH) ==="
+  echo "=== [GPU $DEV] Arm $ARM: $NAME ($PT unique TRAIN in $PS stages + $ST 4x-EOS SFT with the told-fact slice, batch $BATCH) ==="
   mkdir -p "$ROOT/artifacts" "$ROOT/evidence"
   CUDA_VISIBLE_DEVICES="$DEV" "$BIN" train-int \
     --corpus-dir "$CORPUS_DIR" --heldout "$HELDOUT_U16" --tokenizer "$TOKENIZER_JSON" --m2-dir "$M2_DIR" \
     --dim 1024 --layers 6 --reglu-branches 4 --pkm-heads 8 --pkm-sub-keys 16 \
     --carry-band 0 --vocab-table sorted --lookback "$LOOK" \
     --loss-k 64 --pretrain-tokens "$PT" --pretrain-stages "$PS" --sft-tokens "$ST" --sft-eos-shift 2 \
+    --sft-mix-dir "$RECALL_DIR" --sft-mix-tokens-sha256 "$RECALL_TOKENS_SHA256" --sft-mix-mask-sha256 "$RECALL_MASK_SHA256" \
     --batch "$BATCH" --seq-len 512 --lr-q8 8192 --wd-shift 20 --eps 16 --seed 20261128 \
     --stage-ckpt-dir "$ROOT/stages/$NAME" \
     --out-ckpt "$ROOT/artifacts/$NAME.uorbfy04" \
@@ -264,12 +283,15 @@ run_arm() {
 }
 
 # ---------------------------------------------------------------------------
-# Smoke (`UOR_454_STOP_AFTER=smoke`): both arms end to end on 2M + 0.5M tokens, one per GPU.
+# Smoke (`UOR_454_STOP_AFTER=smoke`): both arms end to end on 2M + 20.4M tokens, one per GPU.
+# The fine-tune is 20.4M because the trainer refuses a slice longer than half of the fine-tune
+# and the smoke reads the real slice (10,157,943 tokens).
 # It proves before the long run that each arm trains, saves, reloads, replays and writes its
-# report, and it checks three things the long run relies on:
+# report, and it checks four things the long run relies on:
 #   1. the look-back report says the table is there, and the control report says it is not;
 #   2. untrained, the two arms print the same stage-0 losses (the table starts at zero);
-#   3. every report field the sheet reads is present in both reports.
+#   3. every report field the sheet reads is present in both reports;
+#   4. both arms print the same fine-tune span line and both reports record the slice.
 # ---------------------------------------------------------------------------
 if [[ "${UOR_454_STOP_AFTER:-}" == "smoke" ]]; then
   if [[ "$N_GPUS" -lt 2 ]]; then
@@ -278,9 +300,9 @@ if [[ "${UOR_454_STOP_AFTER:-}" == "smoke" ]]; then
   fi
   SMOKE="$OUT_DIR/smoke"
   mkdir -p "$SMOKE"
-  run_arm 0 c0 "$SMOKE" 2000000 1 500000 > "$SMOKE/c0.log" 2>&1 &
+  run_arm 0 c0 "$SMOKE" 2000000 1 20400000 > "$SMOKE/c0.log" 2>&1 &
   SPID0=$!
-  run_arm 1 lb "$SMOKE" 2000000 1 500000 > "$SMOKE/lb.log" 2>&1 &
+  run_arm 1 lb "$SMOKE" 2000000 1 20400000 > "$SMOKE/lb.log" 2>&1 &
   SPID1=$!
   SFAIL=0
   wait "$SPID0" || { echo "SMOKE_ARM_FAILED: c0" >&2; tail -n 20 "$SMOKE/c0.log" >&2; SFAIL=1; }
@@ -331,6 +353,22 @@ if [[ "${UOR_454_STOP_AFTER:-}" == "smoke" ]]; then
     echo "SMOKE_FAILED: the look-back report does not show a 3 x 4096 x 1024 table" >&2
     exit 1
   fi
+  MIXC="$(grep -F -m1 '[v4 sft-mix] SFT span' "$SMOKE/c0.log" || true)"
+  MIXL="$(grep -F -m1 '[v4 sft-mix] SFT span' "$SMOKE/lb.log" || true)"
+  echo "smoke fine-tune span, control:   $MIXC"
+  echo "smoke fine-tune span, look-back: $MIXL"
+  if [[ -z "$MIXC" || "$MIXC" != "$MIXL" || "$MIXC" != *" $RECALL_TOKENS from the slice" ]]; then
+    echo "SMOKE_FAILED: the two arms do not print the same fine-tune span with the whole slice in it" >&2
+    exit 1
+  fi
+  for REP in "$RC0" "$RLB"; do
+    if [[ "$(jq -r '.config.sft_mix.tokens' "$REP")" != "$RECALL_TOKENS" \
+       || "$(jq -r '.config.sft_mix.tokens_sha256' "$REP")" != "$RECALL_TOKENS_SHA256" \
+       || "$(jq -r '.config.sft_mix.mask_sha256' "$REP")" != "$RECALL_MASK_SHA256" ]]; then
+      echo "SMOKE_FAILED: $REP does not record the told-fact slice" >&2
+      exit 1
+    fi
+  done
   for F in "$SMOKE/artifacts/v4k_d1024_l6_h8sk16_lookback0.uorbfy04" "$SMOKE/artifacts/v4k_d1024_l6_h8sk16_lookback1.uorbfy04" \
            "$SMOKE/evidence/v4k_d1024_l6_h8sk16_lookback0_replay_fixture.json" "$SMOKE/evidence/v4k_d1024_l6_h8sk16_lookback1_replay_fixture.json"; do
     if [[ ! -s "$F" ]]; then

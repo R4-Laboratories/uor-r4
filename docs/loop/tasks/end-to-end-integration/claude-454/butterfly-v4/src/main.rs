@@ -381,6 +381,56 @@ fn build_carry_streams(
     })
 }
 
+/// The SFT span with a recall slice mixed in. The first `sft_tokens - mix.len()` tokens of the
+/// `TRAIN` SFT span are kept, cut back to their last start token so no conversation is cut
+/// short, and the slice's complete conversations follow. The total stays at most `sft_tokens`,
+/// and `build_carry_streams` shuffles the conversations of both together.
+fn sft_span_with_mix(
+    train_toks: &[u16],
+    train_mask: &[u8],
+    sft_start: usize,
+    sft_tokens: usize,
+    mix_toks: &[u16],
+    mix_mask: &[u8],
+) -> Res<(Vec<u16>, Vec<u8>)> {
+    if mix_toks.len() != mix_mask.len() {
+        return Err("SFT mix: token and mask lengths differ".to_owned());
+    }
+    if mix_toks.first() != Some(&0) {
+        return Err("SFT mix: the slice must start with BOS = 0".to_owned());
+    }
+    if mix_mask.iter().any(|&m| m > 1) {
+        return Err("SFT mix: the mask holds a value other than 0 or 1".to_owned());
+    }
+    if mix_toks.len() * 2 > sft_tokens {
+        return Err(format!(
+            "SFT mix: the slice ({} tokens) is more than half of the SFT span ({sft_tokens})",
+            mix_toks.len()
+        ));
+    }
+    let keep_end = sft_start + sft_tokens - mix_toks.len();
+    if keep_end >= train_toks.len() || train_toks.len() != train_mask.len() {
+        return Err("SFT mix: the TRAIN span is out of range".to_owned());
+    }
+    let mut cut = keep_end;
+    while cut > sft_start && train_toks[cut] != 0 {
+        cut -= 1;
+    }
+    // The TRAIN share must hold at least one whole conversation: a start token inside it. A
+    // share that is empty, or only the tail of one conversation, is refused; the plan builder
+    // would drop that tail without a word.
+    if !train_toks[sft_start..cut].contains(&0) {
+        return Err("SFT mix: no complete TRAIN conversation is left".to_owned());
+    }
+    let mut toks = Vec::with_capacity(cut - sft_start + mix_toks.len());
+    toks.extend_from_slice(&train_toks[sft_start..cut]);
+    toks.extend_from_slice(mix_toks);
+    let mut mask = Vec::with_capacity(toks.len());
+    mask.extend_from_slice(&train_mask[sft_start..cut]);
+    mask.extend_from_slice(mix_mask);
+    Ok((toks, mask))
+}
+
 /// Look-back table rows for every token of every lane. A lane is whole conversations end to end
 /// and the read forgets at each start token, so a row depends only on its own conversation and
 /// is the row the serving session computes for the same text.
@@ -1844,6 +1894,39 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
         read_and_pin(&corpus_dir.join("id-bytes.u8"), Some(PIN_ID_BYTES_SHA256), "id-bytes.u8")?;
     let dev_recs = load_proto2_dev_records(&corpus_dir, "dev-tune", 256)?;
 
+    // Optional recall slice mixed into SFT. Off unless `--sft-mix-dir` is given; then both
+    // files are pinned by the two SHA-256 flags, and a missing pin is an error.
+    let sft_mix: Option<(Vec<u16>, Vec<u8>, String, String)> = match opt_flag(args, "--sft-mix-dir")
+    {
+        None => {
+            if opt_flag(args, "--sft-mix-tokens-sha256").is_some()
+                || opt_flag(args, "--sft-mix-mask-sha256").is_some()
+            {
+                return Err("--sft-mix-*-sha256 given without --sft-mix-dir".to_owned());
+            }
+            None
+        }
+        Some(dir) => {
+            let dir = PathBuf::from(dir);
+            let tok_sha = flag_val(args, "--sft-mix-tokens-sha256")?;
+            let mask_sha = flag_val(args, "--sft-mix-mask-sha256")?;
+            let tok_bytes = read_and_pin(&dir.join("tokens.u16"), Some(&tok_sha), "SFT mix tokens.u16")?;
+            let mix_toks = parse_uort_u16(&tok_bytes)?;
+            let mix_mask =
+                read_and_pin(&dir.join("response_mask.u8"), Some(&mask_sha), "SFT mix response_mask.u8")?;
+            if mix_toks.iter().any(|&t| usize::from(t) >= HIER_VOCAB) {
+                return Err("SFT mix: a token id is outside the vocabulary".to_owned());
+            }
+            println!(
+                "[v4 sft-mix] {} tokens, {} answer-mask tokens, from {}",
+                mix_toks.len(),
+                mix_mask.iter().filter(|&&m| m == 1).count(),
+                dir.display()
+            );
+            Some((mix_toks, mix_mask, tok_sha, mask_sha))
+        }
+    };
+
     // Stream-verify FULL SHA-256 of `train.{tokens.u16,mask.u8}` while keeping only needed prefix.
     let need_tokens = pretrain_tokens + sft_tokens + 2_000_000;
     let train_toks = read_and_pin_prefix_uort(
@@ -1895,16 +1978,44 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
         ));
     }
     if sft_tokens > 0 {
-        let plan = build_carry_streams(
-            &train_toks,
-            &train_mask,
-            pretrain_tokens,
-            pretrain_tokens + sft_tokens,
-            batch_size,
-            seq_len,
-            false,
-            seed ^ 0x5F70_0001,
-        )?;
+        let plan = match &sft_mix {
+            None => build_carry_streams(
+                &train_toks,
+                &train_mask,
+                pretrain_tokens,
+                pretrain_tokens + sft_tokens,
+                batch_size,
+                seq_len,
+                false,
+                seed ^ 0x5F70_0001,
+            )?,
+            Some((mix_toks, mix_mask, _, _)) => {
+                let (span_toks, span_mask) = sft_span_with_mix(
+                    &train_toks,
+                    &train_mask,
+                    pretrain_tokens,
+                    sft_tokens,
+                    mix_toks,
+                    mix_mask,
+                )?;
+                println!(
+                    "[v4 sft-mix] SFT span {} tokens: {} from TRAIN, {} from the slice",
+                    span_toks.len(),
+                    span_toks.len() - mix_toks.len(),
+                    mix_toks.len()
+                );
+                build_carry_streams(
+                    &span_toks,
+                    &span_mask,
+                    0,
+                    span_toks.len(),
+                    batch_size,
+                    seq_len,
+                    false,
+                    seed ^ 0x5F70_0001,
+                )?
+            }
+        };
         stage_plans.push((
             format!("sft_answer_only_eos{}x", 1u32 << sft_eos_shift.min(4)),
             true,
@@ -2240,6 +2351,12 @@ fn cmd_train_int(args: &[String]) -> Res<()> {
             "pretrain_stages": pretrain_stages,
             "sft_tokens": sft_tokens,
             "sft_eos_shift": sft_eos_shift,
+            "sft_mix": sft_mix.as_ref().map(|(t, m, ts, ms)| json!({
+                "tokens": t.len(),
+                "answer_mask_tokens": m.iter().filter(|&&b| b == 1).count(),
+                "tokens_sha256": ts,
+                "mask_sha256": ms,
+            })),
             "batch_size": batch_size,
             "seq_len": seq_len,
             "carry_preserving": true,
@@ -3383,6 +3500,90 @@ fn main() -> Res<()> {
 mod tests {
     use super::*;
     use uor_r4_native_vector::butterfly_rotor_v4::{ButterflyV4AdamState, ButterflyV4Grad};
+
+    /// `TRAIN`: conversations of lengths 3, 4, 5, 4, ... from index 0; masks mark token `>= 100`.
+    fn mix_fixture() -> (Vec<u16>, Vec<u8>) {
+        let mut toks = Vec::new();
+        let mut next = 100u16;
+        for len in [3usize, 4, 5, 4, 6, 3, 5, 4, 4, 3] {
+            toks.push(0);
+            for _ in 1..len {
+                toks.push(next);
+                next += 1;
+            }
+        }
+        let mask = toks.iter().map(|&t| u8::from(t >= 100)).collect();
+        (toks, mask)
+    }
+
+    #[test]
+    fn sft_mix_keeps_only_whole_train_conversations_then_the_slice() {
+        let (train, train_mask) = mix_fixture();
+        let mix: Vec<u16> = vec![0, 7, 8, 0, 9];
+        let mix_mask: Vec<u8> = vec![0, 1, 1, 0, 1];
+        // SFT span starts mid-conversation at 2 and is 20 tokens; 15 of them are TRAIN's share.
+        let (toks, mask) = sft_span_with_mix(&train, &train_mask, 2, 20, &mix, &mix_mask).unwrap();
+        let keep = toks.len() - mix.len();
+        assert_eq!(&toks[keep..], mix.as_slice());
+        assert_eq!(&mask[keep..], mix_mask.as_slice());
+        assert_eq!(&toks[..keep], &train[2..2 + keep]);
+        assert_eq!(&mask[..keep], &train_mask[2..2 + keep]);
+        // The TRAIN share ends where a TRAIN conversation ends: the next TRAIN token is a start.
+        assert_eq!(train[2 + keep], 0, "a TRAIN conversation was cut short");
+        assert!(keep <= 15 && keep > 0);
+        // Every complete conversation of the result is a whole one: build the plan and count.
+        let plan = build_carry_streams(&toks, &mask, 0, toks.len(), 1, 2, false, 1).unwrap();
+        let starts = plan.lanes_tok[0].iter().filter(|&&t| t == 0).count();
+        let whole_train = train[2..2 + keep].iter().filter(|&&t| t == 0).count();
+        assert_eq!(starts, whole_train + 2);
+    }
+
+    #[test]
+    fn sft_mix_refuses_bad_slices() {
+        let (train, train_mask) = mix_fixture();
+        let ok_mix: Vec<u16> = vec![0, 7, 8];
+        let ok_mask: Vec<u8> = vec![0, 1, 1];
+        // Each refusal is matched on its own message, so a case cannot pass on another rule.
+        let refused = |start: usize, sft: usize, mix: &[u16], mask: &[u8], why: &str| {
+            let err = sft_span_with_mix(&train, &train_mask, start, sft, mix, mask).unwrap_err();
+            assert!(err.contains(why), "expected `{why}`, got `{err}`");
+        };
+        // Does not start with BOS.
+        refused(0, 20, &[7, 0, 8], &ok_mask, "must start with BOS");
+        // Lengths differ.
+        refused(0, 20, &ok_mix, &[0, 1], "lengths differ");
+        // A mask value other than 0 or 1.
+        refused(0, 20, &ok_mix, &[0, 2, 1], "other than 0 or 1");
+        // More than half of the SFT span, and nothing else wrong: without the half rule this
+        // span would be accepted (TRAIN share 0..7, two whole conversations).
+        let big: Vec<u16> = vec![0, 7, 8, 0, 9, 7, 0, 8, 9, 0, 7];
+        let big_mask: Vec<u8> = vec![0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1];
+        refused(0, 20, &big, &big_mask, "more than half");
+        // The TRAIN share runs past the end of TRAIN.
+        refused(30, 20, &ok_mix, &ok_mask, "out of range");
+        // The TRAIN share is empty: no start token between the span's start and the share's end.
+        refused(4, 4, &[0, 7], &[0, 1], "no complete TRAIN conversation");
+        // The TRAIN share is only the tail of one conversation: the span starts mid-conversation
+        // at 1 and the one start token in range, at 3, is where the share ends.
+        refused(1, 6, &ok_mix, &ok_mask, "no complete TRAIN conversation");
+        // Accepted as given.
+        assert!(sft_span_with_mix(&train, &train_mask, 0, 20, &ok_mix, &ok_mask).is_ok());
+    }
+
+    #[test]
+    fn sft_mix_keeps_the_whole_share_when_it_ends_on_a_start_token() {
+        let (train, train_mask) = mix_fixture();
+        // TRAIN's share is 20 - 4 = 16 tokens and TRAIN holds a start token at 16: nothing is
+        // cut back and the span is exactly the SFT budget.
+        let mix: Vec<u16> = vec![0, 7, 0, 9];
+        let mix_mask: Vec<u8> = vec![0, 1, 0, 1];
+        assert_eq!(train[16], 0);
+        let (toks, mask) = sft_span_with_mix(&train, &train_mask, 0, 20, &mix, &mix_mask).unwrap();
+        assert_eq!(toks.len(), 20);
+        assert_eq!(&toks[..16], &train[..16]);
+        assert_eq!(&mask[..16], &train_mask[..16]);
+        assert_eq!(&toks[16..], mix.as_slice());
+    }
 
     #[test]
     fn vocab_table_perm_keeps_the_sorted_table_and_balances_the_other() {
