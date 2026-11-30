@@ -53,7 +53,7 @@ If the top session reads "key" as covering any of the three, G1's first clause i
 
 ### 3. What is written to `milestones.json`, M2
 
-From the draft card's table, the row "PASS with every control held". A later commit, after the review of this result, writes:
+From the draft card's table, the row "PASS with every control held". Nothing is written unless the top session approves decisions 1 and 2. If it does, a later commit, after a fresh-context review of this result, writes:
 
 - `base_artifact`: the artifact, the reader, the key table above in words, that the trunk's tables are read, and that the question form and the reply so far are read from the transported frame (the frame control held: `0` of `128` pairs).
 - `headline.current`: `400`, the artifact's count on `m2-reply512`. That the headline now stands for reader C and no longer for reader A is said in `base_artifact`, where the file explains the headline count today. `headline` has no note field and none is added.
@@ -106,7 +106,8 @@ The panel `m2-fresh256d` is spent. Its hashes and the draw's limits are in RESUL
   5. `headline` has no note field. The card now puts the change of reader in `base_artifact` and adds no field.
 - **Added by me after the review, not asked for by it:** the line that the panel was drawn and read before decision 2 was approved, against the draft's "the draw waits". [claude]
 - **Not checked by the reviewer, by its own list:** any run file, `bar.json` or log (it read text only); the eight development panels; the stop row whose frame `27` tokens share; the `287` and `4,008` class counts; N's window and its training; the hashes in decision 1. [claude]
-- **The fixes have had no second read.** The next read is the top session's own decision review. [claude]
+- **A second fresh-context read, at `4b88546a5e7788ac7df66b49d3e4d80d904db8e3`,** was given this card, the sheet 2 result and the run's `bar.json` on wick (that one file, nothing else there). It found the file's hash as recorded, every count `bar.json` holds equal to the card and the result, no sentence that settles the reading of "no token-id key", and no limit of the result missing here. Its one note on the card: decision 3 did not say the write waits for the top session; it now does. It did not check the other hashes, the development counts or anything `bar.json` does not hold. [claude]
+- **The next read is the top session's own decision review.** [claude]
 
 ## Approval
 
