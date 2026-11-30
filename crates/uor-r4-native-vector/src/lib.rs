@@ -13,6 +13,8 @@ pub mod butterfly_lookback;
 #[cfg(feature = "butterfly-research")]
 pub mod butterfly_rotor;
 #[cfg(feature = "butterfly-research")]
+pub mod butterfly_kvread;
+#[cfg(feature = "butterfly-research")]
 pub mod butterfly_rotor_v3;
 #[cfg(feature = "butterfly-research")]
 pub mod butterfly_rotor_v4;
