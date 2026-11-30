@@ -15,6 +15,7 @@ mod cuda_backend;
 mod lawful_likelihood;
 mod gate0;
 mod gate0b;
+mod gate0c_data;
 #[cfg(feature = "cuda")]
 mod gate0c;
 
@@ -2580,6 +2581,7 @@ fn main() -> Res<()> {
         "gate0b-data" => gate0b::cmd_gate0b_data(&args[2..]),
         "gate0b-replay" => gate0b::cmd_gate0b_replay(&args[2..]),
         "gate0b-ablate" => gate0b::cmd_gate0b_ablate(&args[2..]),
+        "gate0c-data" => gate0c_data::cmd_gate0c_data(&args[2..]),
         #[cfg(feature = "cuda")]
         "gate0b-train" => gate0b::cmd_gate0b_train(&args[2..]),
         #[cfg(feature = "cuda")]
