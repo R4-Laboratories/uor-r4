@@ -7,7 +7,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 - **[claude] Gate 0b FAILS.**
   - **`kv`:** 0/64 exact held-out fact replies and 0/32 complete pairs. The bar was ≥ 32/64 and ≥ 16/32.
   - **`nokv`:** also 0/64, so the rule "`nokv` at most `kv` − 20" fails too.
-  - **`kv-ablated`:** 0/64. Its rule ("at most `nokv` + 5") holds, but only trivially.
+  - **`kv-ablated`:** 0/64. Its rule ("at most `nokv` + 5") holds only trivially, at 0 = 0. That says nothing about the read's effect.
   - **Machine-computed verdict:** `FAIL` ([`evidence/run1/verdict.json`](evidence/run1/verdict.json)).
   - **Stop:** as the owner directed, the lab stopped. No further arm, step count, learning rate, initialization or variant was run.
 - **The FAIL is the model, not the instrument** (L-007). Each item below was checked before the verdict was written, and any one of them failing would have stopped `run.sh` first:
@@ -43,16 +43,21 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   - **Mass on the value:** 0 in **54/64** conversations; nonzero in 10/64. Mean 1,261 of 32,768 (3.8 %); the other 96.2 % falls on other positions.
   - **What gets the top weight instead:** names and word pieces (" P", " M", " N", "ert", "ser"), frame words (" locked", " made", " The", " early") and BOS.
   - **The value was the top pick in only 2/64:** B-book-01 orig (" zebra", 18,588 = 57 %) and B-book-01 edit (" panda", 13,664 = 42 %). In both the model still emitted " puppy".
-- **(d) The bottleneck: key addressing (`wq`/`wk`) first, and value readout not shown either. Not EOS.**
+- **(d) The bottleneck: key addressing (`wq`/`wk`) and value readout (`wv`/head) both fail. The evidence does not say which comes first. Not EOS.**
   - **EOS is not it.** Every arm ends 128/128 turns with natural EOS, and every reply has the right frame.
-  - **Key addressing failed, held-out and in training.** On held-out passages the read's weight is not on the value in 54/64 turns. On the 1,024 **training** conversations, the `kv` read put at least half its weight on the value in only **40/1,024**, with mean mass 4.5 % ([`evidence/run1/poolA-diagnostic.json`](evidence/run1/poolA-diagnostic.json)).
-  - **Why the read never learned to address the value.** The trunk alone solved most of the training objective. On Pool A, `nokv` answers **876/1,024** facts exactly by choosing the passage's value among the 53 values it was taught; `kv` gets 838/1,024. So the loss gave the read little reason to learn where the value sits. A token never trained as an output cannot come from the trunk's choice among taught values, and the read, the only path that could supply it, is not looking there.
-  - **Value readout is not shown either.** In the 2 held-out turns where the value *was* the read's top pick, the emitted word was still a Pool A value. Zeroing `o_gain` (`kv-ablated`) changes **0 of 128** replies, in text and stop. So at the deciding token the read's output never changes the choice.
+  - **Key addressing fails, held-out and in training.** On held-out passages the read's weight is not on the value in 54/64 turns. On the 1,024 **training** conversations, the `kv` read put at least half its weight on the value in only **40/1,024**, with mean mass 4.5 % ([`evidence/run1/poolA-diagnostic.json`](evidence/run1/poolA-diagnostic.json)).
+  - **Value readout fails too.**
+    - In the 2 held-out turns where the value *was* the read's top pick (57 % and 42 %), the emitted word was still a Pool A value.
+    - Zeroing `o_gain` (`kv-ablated`) changes **0 of 128** held-out replies, in text and stop.
+    - On Pool A, `kv` scores *below* `nokv` (838 against 876 of 1,024), even though its read has some weight on the value in 143/1,024 training turns. So the read adds nothing even on the data it was trained on.
+    - The read's output (mean |`o_gain`| 0.083) may be too weak to move the choice wherever it points.
+  - **Why neither part learned.** The trunk alone already fits most of the training objective: on Pool A, `nokv` answers **876/1,024** facts exactly by choosing the passage's value among the 53 values it was taught. So the loss gave the read little reason to learn either where the value sits or how to emit it. A token never trained as an output cannot come from the trunk's choice among taught values.
+  - **The order cannot be separated here.** A read that pointed correctly but stayed too weak would show the same replies as one that never pointed. This run does not separate the two.
   - **Rivals from the sheet.**
     - Rival B (the trunk picks among known answers) is what both arms do.
     - Rival A (the read copies) is refuted on held-out Pool B.
     - Rival D (the read attends but cannot emit) appears in 2/64 turns.
-    - The dominant failure is that the read does not attend.
+    - Mostly the read does not attend, and where it does attend its output does not change the reply.
 
 ## What changed
 
@@ -81,7 +86,9 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 
 - **Training:** 2,000 steps × 32 conversations from `f0`, on Wick's 4090 (shared with another lab's ~6 GB job, untouched), $0.
   - Final loss_q15: `kv` 3,089, `nokv` 3,007 (both from about 517,670).
-  - Ablation changed 1,749 bytes of the 21,806,148-byte file, all of them `o_gain`.
+  - **Ablation:** 1,749 bytes of the 21,806,148-byte file changed (`cmp -l`).
+    - All of them are in the last 2,056 bytes: the 2,048-byte `o_gain` vector (1,024 × i16), which `ButterflyV4Model::to_bytes` writes last, and the 8-byte FNV-1a checksum after it.
+    - Bytes that were already 0 did not change.
 - **M1, `kv`, Pool B, one thread (the prepared path):**
   - 1,530 tok/s decode (1,242 tokens); 7.60 s wall for the whole replay.
   - **90,750,976 bytes maximum resident** (`/usr/bin/time -l`).
