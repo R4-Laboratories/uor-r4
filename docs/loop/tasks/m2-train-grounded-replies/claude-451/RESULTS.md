@@ -139,6 +139,8 @@ PASS by the pre-registered bar, on one draw and one read.
 
 With sheet 1's `400` of `512` on `m2-reply512`, both counts of gate G1 are met and each control holds. G1 also asks for the decision card approved by the top session; that is [DECISION.md](DECISION.md), put forward and not approved when this is written. **No field of `docs/harness/milestones.json` is changed by this result.** Against M2's headline: the headline stays `512` of `512` for reader A until the card is approved; this reader's count on the same panel is `400`.
 
+**Later, on 30 Nov 2026 (UTC):** the card was withdrawn by its author and never approved; the last section of this page says why. The headline stays `512` of `512` for reader A.
+
 Not shown: other wording, a second TRAIN stream or trunk seed, a second draw, another lab's read, the D87 corpus.
 
 ## The lost replies in words, and their cause in the trunk's tables (30 Nov 2026 UTC, nothing trained)
