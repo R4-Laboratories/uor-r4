@@ -94,7 +94,32 @@ All times are UTC on 2026-11-30.
 
 ### Smoke and relaunch
 
-Written after the launch.
+Written after the launch. All times are UTC on 2026-11-30.
+
+- **Source on the pod.** A `git archive` of `67e6fc8d18df432f53c29653d2028a0fd92a953b` for the smoke and for the run. The pod's stamp for both equals the hashes listed in [FIT.md](FIT.md):
+  - `dispatch.sh` `ba0369575f0e3764ab2bcdd011704be0a124488161770a6c35d82c6aa30e41cc`
+  - `SHEET.md` `fcc8779ad4264c90113dbea5d6029a7f38d540a236cc9cfc8f07c8f98841bf47`
+  - trainer `main.rs` `89a787876bd620fc40b5f9943039a820fba5fa6e9663166c9050e740b92c5a5b`
+- **Smoke** (`20261130-claude-454-smoke2`, started `05:13:12`: both arms end to end, one per GPU, on a `2,000,000`-token pretrain and a fine-tune that holds the whole slice). Its losses and replies are not readings.
+  - Parity on the pod: `Gate 2 V4 finite parity PASSED (0 diffs across all 5 configs, with and without the conversation look-back, including D=1024 & carry streaming)`, `40` finite runs.
+  - Both arms print `[v4 sft-mix] 10157943 tokens, 3383633 answer-mask tokens, from /workspace/c454/inputs/recall-slice` and `[v4 sft-mix] SFT span 20397469 tokens: 10239526 from TRAIN, 10157943 from the slice`.
+  - Untrained, both arms print `[v4 stage 0] chat-v0-p2=4927956 E1_all=7355480 E1_nov=4674889`.
+  - `smoke bytes: control 21734468, look-back 46900292`.
+  - Last step lines, step `232` of `232` of the fine-tune: `tok/s=18317` (control) and `tok/s=17806` (look-back). The fine-tune took `1,102` and `1,134` seconds.
+  - `SMOKE_OK: /workspace/uor-r4/runs/20261130-claude-454-smoke2`, log closed `05:41:01`.
+- **Check I11, the leak search, was run before the launch.** The sheet places it after the launch; running it first is the stricter order, and nothing else about it changed. Record: [evidence/slice-search-i11.json](evidence/slice-search-i11.json), made by `butterfly-v4/src/bin/slice_search.rs` on Wick's CPU.
+  - The slice decodes to `26,012,604` bytes from `10,157,943` tokens.
+  - **I11 passes:** `0` of the `26` distinct told values of `m2-fresh256` are in the slice, with case kept and with ASCII case folded.
+  - **One off-panel value is in the slice:** `9035`, the second value of number `07`, `8` times. By the rule fixed in SHEET §4 both conversations of number `07` are dropped before any reply is read. `near` is counted out of `6`, `far` out of `8`, and the off-panel line out of `14`. The other `15` off-panel values have `0` hits.
+  - An earlier pass of the search read the file's `64`-byte header as `32` tokens. The token count disagreed with the manifest, the reader was fixed and given a test, and that record is kept on Wick beside the final one, marked superseded.
+- **Run** (`20261130-claude-454-run2`, mode `full`), dispatch started `05:41:20`, pid `14071`.
+  - Parity gate repeated before any arm: `0` diffs.
+  - **Control `c0`, GPU 0**, started `05:42:41`: `[v4 stage 0] chat-v0-p2=4920893 E1_all=7362138 E1_nov=4675180 params=10863104 bytes=21734468 D=1024 L=6 ReGLU=4 H=8 sk=16`, the same three losses as the first launch. Its fine-tune span: `[v4 sft-mix] SFT span 49997818 tokens: 39839875 from TRAIN, 10157943 from the slice`.
+  - **Look-back `lb`, GPU 1**, starts after the batch-`192` prefix, about `17` minutes behind the control, as in the first launch.
+  - **I4, I5, I9 and I10** are read from lines the arms print in their first `35` minutes. They are added below when those lines exist.
+- **Watchers.** Three on the laptop: one for `CLAUDE_454_COMPLETE` or `CLAUDE_454_ENDED_WITH_FAILURE`, one that wakes on a failure line or `45` quiet minutes, and one that compares the early lines for I4, I5, I9 and I10.
+- **Scoring kit.** The off-panel count now reports `near` and `far` for each arm and takes the dropped numbers from the committed I11 record. Rehearsed on the first smoke's saved files: `14` conversations counted, `6` near and `8` far, the two locker conversations printed as dropped. Those replies are not readings.
+- **A power cut at about `05:30`.** The laptop stayed up on battery and lost its link to the pod for three watcher polls. The pod was not affected: the smoke kept training and closed with `SMOKE_OK`. Wick restarted; this unit had nothing running there, its storage pool reports healthy, and the saved first-launch logs, the I11 record and the slice files hash as before.
 
 ## Host check (CPU, Wick, beside the run)
 
