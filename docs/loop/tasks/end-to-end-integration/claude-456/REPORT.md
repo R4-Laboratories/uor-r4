@@ -12,10 +12,9 @@ Lab: claude. Order: [ORDER.md](ORDER.md). The [claude] top session. [claude]
 
 ## What changed
 
-Seven files, all documents. No crate file, no script and no field of `docs/harness/milestones.json` is touched. [claude]
+Six files, all documents. No crate file, no script and no field of `docs/harness/milestones.json` is touched. [claude]
 
 - `CHARTER.md` §3.3: one added passage with the owner's terms and the `D94` reference. [claude]
-- `AGENTS.md` item 3: its summary of §3.3 follows the charter. [claude]
 - `docs/integration/DECISIONS.md`: one appended row, D94. D92 and D93 are unchanged. [claude]
 - `docs/rules/changes.md`: one dated entry, newest first, naming §3.3. [claude]
 - `PLAN.md`: one "Owner directions" row (status `open`), the "D94 Gate 0" sequence first under "Approved sequences", the §3.3 line and one freeze line under "Not doing". [claude]
@@ -39,6 +38,7 @@ None. The unit touches no model, training, carry, memory or artifact code, so `n
 
 ## Still open
 
+- **`AGENTS.md` item 3 still summarizes the old §3.3.** The owner did not name `AGENTS.md`, an owner path, so it is not touched; the charter wins where they differ. Updating it is the owner's call. [claude]
 - **Telling the other labs.** A message to `all` on the bench (`local/bench/INBOX.md`), outside the tree, at the merge. [claude]
 - **Codex's line.** D94 closes `codex-4414` to `codex-4420` and its proposed joint fit; Codex's lab reads that on the bench and in `PLAN.md`. [claude]
 - **The next unit.** `claude-457`: the in-context read in `UORBFY04`, its audit, gradient-sign and replay checks, then Gate 0 on Wick. [claude]

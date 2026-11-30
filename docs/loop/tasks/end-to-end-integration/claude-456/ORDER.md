@@ -18,7 +18,6 @@ Is the directive already recorded? At the base, a search for "D94" and for "Boun
 ## Files in scope
 
 - `CHARTER.md` §3.3: one added passage, in the owner's terms.
-- `AGENTS.md` item 3: the summary of §3.3 follows the charter.
 - `docs/integration/DECISIONS.md`: one appended row, D94. D92 and D93 are not edited.
 - `docs/rules/changes.md`: one dated entry.
 - `PLAN.md`: one "Owner directions" row, the "D94 Gate 0" sequence first under "Approved sequences", and two "Not doing" lines.
@@ -40,7 +39,10 @@ The directive asks that audit scripts reflect the amendment and still reject flo
 
 ## Owner approval
 
-Casey (owner), in the chat of the [claude] top session: the directive (about `2026-11-30T04:10Z`), whose Part 1 says to record it in `CHARTER.md` §3.3, `docs/rules/changes.md`, `docs/integration/DECISIONS.md`, `PLAN.md` and the bench; and the two answers quoted in the Goal, both before `2026-11-30T04:15:25Z`.
+Casey (owner), in the chat of the [claude] top session, at about `2026-11-30T04:10Z`: the directive headed "OWNER DIRECTIVE — RESCOPE (D92), UORBFY04 IN-CONTEXT READ, AND GATE 0". Its Part 1, item 1, verbatim: "Record Owner Decision **D92** (Option B) in: `CHARTER.md` (§3.3), `docs/rules/changes.md`, `docs/integration/DECISIONS.md`, `PLAN.md` (Owner directions + active sequence), `local/bench/INBOX.md` (broadcast to `all` labs)". Before `2026-11-30T04:15:25Z`, to the lab's two questions: "Record as D94 (Recommended)" and "Let it finish (Recommended)".
+
+- `CHARTER.md` (§3.3), `docs/rules/changes.md` and `docs/integration/DECISIONS.md` (row D94) are owner paths named in those words. They carry the owner's terms in quotation marks and mark everything else as the lab's reading.
+- `AGENTS.md` is not touched. The owner did not name it, and its item 3 still summarizes the old §3.3; where they differ the charter wins. A change to it is left to the owner.
 
 ## Not claimed
 
