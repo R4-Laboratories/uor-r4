@@ -78,4 +78,4 @@ Outcomes, exactly one:
 
 The smoke of I3 is a pre-flight. Its losses and replies are not readings and are not quoted as results.
 
-TEST FITNESS: NOT YET REVIEWED
+TEST FITNESS: FIT
