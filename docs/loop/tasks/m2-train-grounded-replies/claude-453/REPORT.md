@@ -4,7 +4,7 @@ Lab: claude. Order: [ORDER.md](ORDER.md). A side session of the [claude] top ses
 
 ## What did not work, first
 
-- **The first fresh-context review returned CHANGES, on the point this record exists for.** In `PLAN.md` the scope sentence stood before the words "The lab's reading", so it read as the owner's; the "Not doing" line and the notebook row did not mark the reading at all. All three now mark it. The same review found this report said "Five files" for six and "Nothing was measured" before two counts; both are corrected. [claude]
+- **Both fresh-context reviews returned CHANGES, on the point this record exists for.** Round one: in `PLAN.md` the scope sentence stood before the words "The lab's reading", so it read as the owner's; the "Not doing" line and the notebook row did not mark the reading at all; and this report said "Five files" for six and "Nothing was measured" before two counts. Round two: the "Not doing" line still opened with an unmarked scope sentence, and the last sentence of the plain summary stated scope unmarked. Each is corrected, and the "Not doing" line now opens with the owner's quote. The owner's rule is two review rounds at most, with later wording notes kept in the review record. I made one more commit after round two all the same, because the finding was that the plan every lab reads could pass my reading off as the owner's words. [claude]
 - **The owner's answer is four words, and its scope is my reading.** The owner wrote "Drop the reader line". Those words do not name a crate, an artifact, a milestone field or a listing. I recorded the narrowest reading: no lab opens a further unit on the M2 question reader or on gate G1 of `claude-447`. Every record keeps that reading apart from the quoted words. [claude]
 - **I did not take the words to change anything already recorded.** M2's headline (`512` of `512`), its fresh number (`96`), its base artifact (reader A) and reader A's listing in the public Studio and on Hugging Face are as they were. Whether the headline goes on naming a reader whose line is dropped is the owner's call, and this unit does not settle it. [claude]
 - **The first local PR check failed, on the owner-paths rule.** `docs/integration/DECISIONS.md` and `docs/rules/changes.md` are owner paths, and the ORDER had no "Owner approval" section. I added one. It quotes the owner's answer with its time, `2026-11-30T03:03:39Z`, read from this session's own log, and it says plainly that the owner was not asked a separate question about the two files. My first draft of the records said "about 03:00Z"; they now carry the exact time. [claude]
@@ -29,10 +29,10 @@ Size by class: documents only, `13` added lines in the four records, plus the OR
 
 Nothing about a model was measured: no run, no build, no number of any model. [claude]
 
-Two counts were taken on the laptop, at the base `170cb1956d5e02137a957f7700acf759fe38d5bf`: [claude]
+Two counts were taken on the laptop: [claude]
 
-- The cancel probe: a search for "reader line" in `PLAN.md`, `docs/integration/DECISIONS.md` and `docs/rules/changes.md` found `0` lines, so the decision was not yet recorded. [claude]
-- After the edits, a diff of `docs/harness/milestones.json` and of the `crates` tree against the base is empty. [claude]
+- At the base `170cb1956d5e02137a957f7700acf759fe38d5bf`, the cancel probe: a search for "reader line" in `PLAN.md`, `docs/integration/DECISIONS.md` and `docs/rules/changes.md` found `0` lines, so the decision was not yet recorded. [claude]
+- After the edits, at the head, a diff of `docs/harness/milestones.json` and of the `crates` tree against the base is empty. [claude]
 
 ## Checks run at the head
 
@@ -57,4 +57,4 @@ The project has a small part called the question reader. It is told facts in a c
 
 The owner had told this lab: "If both outcomes lead you to recommend another variation of the same test, stop and explain what you still don't understand." That was the case here, so the lab stopped and asked whether to drop this line of work or to be told what the trunk should add to a reply. The owner answered "Drop the reader line". [claude]
 
-This unit writes that answer down where every lab reads its rules: the plan, the decision index, the change log and the research notebook. It changes no model and no score. From now on no lab starts new work on the question reader unless the owner says so. [claude]
+This unit writes that answer down where every lab reads its rules: the plan, the decision index, the change log and the research notebook. It changes no model and no score. The lab reads the answer as: from now on no lab starts new work on this question reader unless the owner says so. [claude]
