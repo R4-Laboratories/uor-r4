@@ -14,6 +14,8 @@ In a genuine passage a satellite dish was installed “in 1989 at The Briars”.
 
 ## Measurements
 
+[codex] A successful extractive reply ends when the verified cursor explicitly emits EOS. The original frozen packet calls the incumbent retention stop “natural EOS”; its raw event is actually “verified_end / supplied_stop”. Throughout this report, “through EOS” counts this client-emitted stop. These results provide no evidence of learned stopping by the language writer. The frozen packet is preserved byte for byte.
+
 [codex] The aligned checkpoint picked the exact source on 25/231 supported training turns and NoRead on 31/57 unsupported turns. It won 5/144 complete TRAIN pairs. The exchanged-label checkpoint won 0/144 under the true labeling. Each saw the same 288 questions and 9,216 update opportunities. All 288 exchanged labels changed. The zero weights select NoRead on every row. Each fit repeated bit for bit. The cold Rust client agreed with the device on 145,776 signed scores, covering the full training roster and four parity fixtures for all three weight states. CPU ordinary generation, including fallback and cursor release, is separate from that GPU scoring comparison. [TRAIN grades](train-scores.json) · [Cold parity](client/parity.json)
 
 [codex] On two previously exposed edits, the aligned model now answers “Procopius” and ends correctly at the verified span; it still caps on the passage changed to “Genome profiling”. Treat these as regression and diagnosis examples. They contribute zero rows to the prospective panel. [Both edited turns](exposed-edits.json)
