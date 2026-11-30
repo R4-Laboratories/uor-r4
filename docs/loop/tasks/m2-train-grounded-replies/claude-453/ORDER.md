@@ -33,6 +33,13 @@ Is the decision already recorded? At the base, a search for "reader line" in `PL
 
 - Recording the decision would need a change to M2's headline, its base artifact, the public Studio's model list or the Hugging Face model. The owner did not say those words; such a change goes to the owner in chat.
 
+## Owner approval
+
+Casey (owner) answered in this session's chat at `2026-11-30T03:03:39Z`, to the lab's question of `2026-11-30T02:46:09Z` quoted in the Goal: "Drop the reader line".
+
+- `docs/integration/DECISIONS.md` (row D92) and `docs/rules/changes.md` (one dated entry) record that answer verbatim. They add only the lab's reading of its scope, marked as the lab's.
+- The owner was not asked a separate question about the two files. Recording an owner decision is what they are for, and nothing else in them changes.
+
 ## Not claimed
 
 No run, no build, no number. Nothing is deleted or moved: every reader, artifact, panel and negative stays where it is (§4.7).

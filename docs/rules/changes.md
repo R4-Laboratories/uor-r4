@@ -16,7 +16,7 @@ An entry gives the date, what changed, which charter clauses it touches, and who
 
 ## 30 November 2026: the reader line is dropped (D92)
 
-Owner Casey Allard, on 30 November 2026 at about 03:00Z, in the chat of the session that ran `claude-451`. No charter clause changes. [D92](../integration/DECISIONS.md#decisions-after-the-charter-from-d43) records it (`claude-453`).
+Owner Casey Allard, at `2026-11-30T03:03:39Z`, in the chat of the session that ran `claude-451`. No charter clause changes. [D92](../integration/DECISIONS.md#decisions-after-the-charter-from-d43) records it (`claude-453`).
 
 - **What the owner had asked for, verbatim:** "Own the decision about what is broken. Before spending compute, show me the actual conversation, the competing explanations, and which result would make you abandon your preferred explanation. Afterward, show me what the saved model says through the ordinary client and what it could do before that it lost. If both outcomes lead you to recommend another variation of the same test, stop and explain what you still don't understand."
 - **What the lab answered** ([claude-451](../loop/tasks/m2-train-grounded-replies/claude-451/RESULTS.md), last section): reader C, the reader keyed by the trunk's frames, answers "Your job is az" when told "My current job is azure orchard". The newline shares its one-token frame code with 26 other tokens, and the reader ends a copied value before any of them. Each mend was another key on the same 287-way code, judged by another fresh draw. The lab stopped and asked: "Do you want to drop the reader line, or will you tell me what the trunk must add to a reply?"

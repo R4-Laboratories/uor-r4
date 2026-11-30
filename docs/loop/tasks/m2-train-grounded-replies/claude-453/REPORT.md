@@ -6,7 +6,7 @@ Lab: claude. Order: [ORDER.md](ORDER.md). A side session of the [claude] top ses
 
 - **The owner's answer is four words, and its scope is my reading.** The owner wrote "Drop the reader line". Those words do not name a crate, an artifact, a milestone field or a listing. I recorded the narrowest reading: no lab opens a further unit on the M2 question reader or on gate G1 of `claude-447`. Every record keeps that reading apart from the quoted words. [claude]
 - **I did not take the words to change anything already recorded.** M2's headline (`512` of `512`), its fresh number (`96`), its base artifact (reader A) and reader A's listing in the public Studio and on Hugging Face are as they were. Whether the headline goes on naming a reader whose line is dropped is the owner's call, and this unit does not settle it. [claude]
-- **The time of the answer is approximate.** It came after PR 238 merged at `2026-11-30T02:43:42Z` and before I read the clock at `2026-11-30T03:06Z`. The records say "about 03:00Z". [claude]
+- **The first local PR check failed, on the owner-paths rule.** `docs/integration/DECISIONS.md` and `docs/rules/changes.md` are owner paths, and the ORDER had no "Owner approval" section. I added one. It quotes the owner's answer with its time, `2026-11-30T03:03:39Z`, read from this session's own log, and it says plainly that the owner was not asked a separate question about the two files. My first draft of the records said "about 03:00Z"; they now carry the exact time. [claude]
 - **This unit moves no milestone number.** It is a record of a decision. `PLAN.md` ("Not doing", D77) refuses record-hygiene units unless a milestone item depends on them. The dependence here: without the record, the plan still let any lab open a unit on the M2 question reader, and `claude-451`'s report still lists gate G1 as open work. [claude]
 - **Three of the files are outside the roadmap item's own scope.** `PLAN.md`, `docs/integration/DECISIONS.md` and `docs/rules/changes.md` are where owner decisions are logged, and the ORDER names each one. [claude]
 - **The line closes by the owner's word, not by a result.** `claude-451` closed one configuration (every key a one-token frame code of the seed-1 trunk). The mechanism stays open under §4.1, and D92 says so. [claude]
@@ -34,7 +34,7 @@ Two counts were taken on the laptop, at the base `170cb1956d5e02137a957f7700acf7
 
 ## Checks run at the head
 
-- `uor-harness loop pr-check --local`: the result is in the PR's review record, since this file is part of the head it checks. [claude]
+- `uor-harness loop pr-check --local`: the first run failed on `owner-paths` (see the top section). The run at the head, with the approval section in the ORDER, is stated in the PR's review record, since this file is part of the head it checks. [claude]
 - Row shape: the D92 row and the notebook row each have six columns, counted with `awk`. [claude]
 - CI at the head: read from the PR's check rollup before the queue step and stated in the review record. [claude]
 
