@@ -19,7 +19,7 @@ other lines verbatim. The existing strict device restore checks remain.
 ## Measurements
 
 [codex] Two independent Wick AOT builds in separate target directories produced
-identical full compiled identities. All 17 resource reports bound by the build
+identical full compiled identities. All 17 canonical resource reports
 and all 17 emitted cubins matched byte-for-byte across the builds. The raw report
 manifests differed. The common full source SHA-256 was
 `74a2fcd2b113d028b31f0935e90c1f3be987ca56c6e1ac0faab3d0b81db580ab`.
