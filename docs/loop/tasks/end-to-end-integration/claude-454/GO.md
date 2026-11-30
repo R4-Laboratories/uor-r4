@@ -6,6 +6,7 @@
 - **Decision:** **GO**, taken by the `[claude]` top session under CHARTER §5.1 and §5.10 after its own pre-run review and the non-author `TEST FITNESS: FIT` in [FIT.md](FIT.md). Logged for Casey, who can reverse it.
 - **Owner's words in chat, verbatim:** "Yes, run it" (`2026-11-30T02:45:19Z`), in answer to "Run the look-back test as laid out — yes, or not yet?". On compute: "you may rent vast gpu's if you need as much as you need to complete this work".
 - **The lab's reading, not the owner's words:** the yes releases this one run of this one test. It releases no Studio listing, no public hosting of a Butterfly file, no milestone change and no ruling on CHARTER §3.3.
+- **A second go, after the first launch.** The owner approved told-fact training in both arms once the first launch was under way. The first launch was stopped and the same two arms were launched again with it. That decision, its owner words and its checklist are under "Relaunch with the told-fact slice" below; the sections before it describe the first launch as it was.
 
 ## Pre-run checklist
 
@@ -37,6 +38,7 @@
 
 - The V4 head (`block_head_dots_64`) and its memory route (`block_pkm_head_route`) are hand-written dense loops. Whether they break CHARTER §3.3 is the owner's to rule, and the owner has not ruled.
 - Every reading of this run is therefore **diagnostic only**. A full-size model that follows a pass is not called a milestone model while those loops are in it.
+- **Answered by D94 (`2026-11-30`), after the first launch.** The owner amended CHARTER §3.3, owner's words: "Bounded integer dot products are permitted in routing, dynamic in-context associative/KV reads, and hierarchical output heads (including `block_head_dots_64`, `block_pkm_head_route`, and dynamic in-context KV reads)." Both loops are permitted by name. The lab's reading, not the owner's words: this unit's readings stay diagnostic for a different reason, which is that the owner was asked for one test run and no milestone field was put to the owner.
 
 ## On-pod pre-flight and launch
 
@@ -61,6 +63,38 @@ Written after the launch. All times are UTC on 2026-11-30.
   - The look-back arm starts about `17` minutes behind the control because the prefix holds GPU 1 first. Both arms see the same batches in the same order; nothing in the sheet depends on the two finishing together.
 - **Watchers.** Two on the laptop: one for the prefix (ended on the match) and one for `CLAUDE_454_COMPLETE` or `CLAUDE_454_ENDED_WITH_FAILURE`.
 - **Save path rehearsed.** The pod to laptop to Wick copy with receipts compared was run on a small sealed folder on the pod before the run ends: `SAVE_OK three copies agree`.
+
+## Relaunch with the told-fact slice (ORDER Amendment 5)
+
+All times are UTC on 2026-11-30.
+
+- **Decision:** **GO** for one relaunch of the same two arms with the slice, on the same pod. Taken by the `[claude]` top session under CHARTER §5.1 and §5.10 after its own pre-run review and the non-author `TEST FITNESS: FIT` on the amended sheet ([FIT.md](FIT.md)). Logged for Casey, who can reverse it.
+- **Owner's words, verbatim:** "Yes, add it" (`04:19:01`), typed in the chat of the [claude] session that built the slice, in answer to "Should I add told-fact training to both arms of the look-back run before it starts: "Yes, add it" or "No, run as approved"?" (`04:18:02`).
+- **What the owner was told that was wrong.** The question said the run "hasn't started" and that the cost was "none extra". The first launch had started at `04:16:31`, before the question was asked. [claude] says so to the owner in chat.
+- **The lab's reading, not the owner's words:** the yes covers the slice in both arms of this one run. It covers no second pod, no longer budget and no build.
+- **D94, owner's words:** "Hold all multi-hundred-million-token full-corpus runs (`claude-448` style) and all rented GPU pods until Gate 0 below passes." Asked whether that stops this pod, the owner answered "Let it finish (Recommended)". The lab's reading, not the owner's words: this pod finishes this unit, nothing is rented after it, and any full-size build waits for Gate 0.
+
+### Why the first launch was stopped, and how
+
+- The trainer saves weights only at the end of a stage and keeps one optimizer state, so a slice cannot be added to a run in flight. The three options and the one taken are in ORDER Amendment 5.
+- The first launch trained for `52` minutes. The control reached step `600` of `1,145` in its first pretrain stage and the look-back arm step `400`. Its weights are not used. It was left training until the patched trainer had passed its host tests; it was stopped while the second fitness read of the sheet was out.
+- **Stop**, `05:08:49` to `05:08:51`, by exact process id: the dispatch `9518`, the two arm shells `9840` and `10508`, the two trainers `9846` and `10511`, each checked by its command line first. `0` were left alive. No `receipts.sha256` was written, and a note `20261130-claude-454-run1.stopped.txt` sits beside the folder on the pod.
+- **Kept.** Its logs are on Wick under `~/work/claude/c454/out/run1-logs/`, `8` files with hashes. Its pretrain lines are in [evidence/run1-pretrain-lines.txt](evidence/run1-pretrain-lines.txt); check I10 compares the relaunch against them.
+
+### Pre-run checklist: what changed since the first launch
+
+1. **Whole-project chain.** The question is the same. One of the rival explanations was that training never asks for recall; the fine-tune now does, in both arms, so `lb` against `c0` is still a single difference.
+2. **Tools and inputs.**
+   - **Code.** Trainer and launch script at `67e6fc8d18df432f53c29653d2028a0fd92a953b`. Host tests on Wick: `23` of `23`. Each of the four rules of the fine-tune span has a test that fails with that rule switched off. One fresh-context code read: `PASS WITH LOW`, its three low findings fixed ([FIT.md](FIT.md)).
+   - **The slice.** `83,000` generated conversations, `10,157,943` tokens, `3,383,633` of them answer tokens. Built by another [claude] session; it sits on Wick ZFS under `/mnt/plexpool/uor-r4-corpus/inputs/20261130-claude-recall-slice/` and this session only reads it. Staged on the pod at `05:00:46`, both files hashing to the pins in `dispatch.sh`: `tokens.u16` `b6a2fbce62b89293ab8bf707689c6ef4f3a8ce13f96f88a46feb8026595f7ebb`, `response_mask.u8` `a543b6b31ed7461e9d69cf4d606b8bef427639207440dd896831064ee75940f1`.
+   - **A name check that fired on the wrong thing.** The staging step looked for any `dev-test` name under `/workspace/c454` and stopped. It had matched two small tracked repo records named `dev-test.json` (`4,786` and `2,118` bytes, under `antigravity-1/evidence/` and `claude-420/run1/`), which arrive inside every `git archive` of the repo. They were listed by name and size and not opened. The sealed corpus is not on the pod: checked again after the stop, the inputs folder holds no `dev-test` name and the corpus folder holds exactly the seven named files.
+3. **What each outcome unlocks.** [SHEET.md](SHEET.md) §4, amended: INSTRUMENT, READ NEEDED, CONTROL ANSWERS FAR FACTS, ANYTHING ELSE. No outcome leads to another run of this test and none starts compute. The full-size build that follows READ NEEDED is held by D94.
+4. **Non-author FIT.** Two reads of the amended sheet said `NOT FIT`; every finding was applied; a third reader confirmed the last fix and said `TEST FITNESS: FIT`. The record is [FIT.md](FIT.md).
+5. **Compute lease and caps.** The same pod and lease. `uor-pod status` at `05:14`: `1` pod of `4`, `$2.04/h` of `$8.00/h`, lease `claude/c454` until `15:47:11`. The relaunch is expected to end between `11:00` and `11:30`; the lease is renewed if it runs longer. The restart costs about two hours of pod time, about `$4` (ORDER Amendment 5).
+
+### Smoke and relaunch
+
+Written after the launch.
 
 ## Host check (CPU, Wick, beside the run)
 
