@@ -64,7 +64,7 @@ The bars are the owner's: `kv-ptr` ≥ 32/64 facts and ≥ 16/32 pairs; `nokv` �
 | Forced fact step: greedy = expected (B) | 64/64 | 0/64 | 0/64 |
 | Pool A, first 512 turns: facts / pairs | 512/512, 256/256 | 193/512, 33/256 | 24/512, 0/256 |
 | Mean `g`, fact / frame (A) | 24,793 / 20,913 | 0 / 0 | 0 / 0 |
-| `fact_mass_q15` (A) | 32,738 | 0 | 32,738 |
+| `fact_mass_q15` (A) | 32,738 | 0 | 32,737 |
 | Forced fact step (A) | 512/512 | 193/512 | 35/512 |
 | Training time on the 4090, 2,000 steps × 32 | 3,122 s | 3,012 s | none (ablated copy) |
 | Final training loss (Q15) | 2,232 | 14,814 | n/a |
