@@ -20,6 +20,10 @@ Lab: claude. ORDER: [ORDER.md](ORDER.md). References #24. Follows [claude-462](.
   - No gradient flows through the cursor weights.
   - In a cursor step the query's picks get no copy gradient, so the query learns to copy from the first token of a value only.
   - **[claude] Reading:** this may help, because it stops the query being pushed toward later pieces it no longer has to find. It is untested.
+- **The training side of the oracle is indirect.**
+  - The ORDER asked for raw-integer comparison of picks and cursors across reference, prepared and training forward.
+  - Reference and prepared are compared word for word, `prev_votes` included. The trainer is compared through its total integer loss, which equals the loss rebuilt from the served votes, with and without the flag; the two differ from each other.
+  - The trainer's cursors are not compared element by element: the trainer exposes no step caches, and this unit added no hook to read them.
 - **The lab's own slips, fixed before the commit.**
   - A `perl` substitution whose delimiter appeared in the pattern wrote its text at the top of `butterfly_kvread.rs`.
   - A later heredoc command ran `mv` after a failed `head`, which emptied the file.
