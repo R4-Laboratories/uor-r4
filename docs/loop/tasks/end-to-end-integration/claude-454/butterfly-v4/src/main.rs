@@ -3174,7 +3174,7 @@ const TOY_FILLER_KINDS: u64 = 32;
 /// earlier occurrence of the key is the one the value followed.
 fn toy_conversation(counter: &mut u64, fillers: usize, values: u16) -> Vec<u16> {
     let mut draw = |n: u64| {
-        *counter += 1;
+        *counter = counter.wrapping_add(1);
         splitmix64(*counter) % n
     };
     let value = TOY_VALUE_BASE + draw(u64::from(values)) as u16;
@@ -3282,6 +3282,9 @@ fn cmd_host_check(args: &[String]) -> Res<()> {
     let out_path = opt_flag(args, "--out").map(PathBuf::from);
     if values == 0 || usize::from(values) > usize::from(TOY_FILLER_BASE - TOY_VALUE_BASE) {
         return Err("--values must be 1..=200".to_owned());
+    }
+    if scored == 0 || steps == 0 || batch == 0 {
+        return Err("--scored, --steps and --batch must each be at least 1".to_owned());
     }
     let cfg = ButterflyV4Config {
         vocab: HIER_VOCAB,
@@ -3526,25 +3529,11 @@ mod tests {
 
     #[test]
     fn reply_ids_follow_the_chat_client_loop_and_the_toy_reads_its_value() {
-        let cfg = ButterflyV4Config {
-            vocab: HIER_VOCAB,
-            dim: 32,
-            layers: 1,
-            reglu_branches: 2,
-            pkm_heads: 4,
-            pkm_sub_keys: 4,
-            loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
-            seed: 11,
-        };
-        let mut model = ButterflyV4Model::new(cfg).unwrap();
-        model.enable_lookback().unwrap();
-        for (i, v) in model.lookback_emb.iter_mut().enumerate() {
-            *v = ((i * 37) % 2001) as i16 - 1000;
-        }
-        let prepared = ButterflyV4Prepared::from_model(&model).unwrap();
         // The chat client's loop (`uor-chat-butterfly-v4.rs`, `reply` and `decode_greedy`),
         // written out again: `emitted` is the reply, then the token that ended it if one did.
-        let client = |prefix: &[u16], cap: usize| -> Vec<u16> {
+        // This copy cannot see a later change in the client; check I8 compares against the
+        // client's own traces on the saved files.
+        let client = |prepared: &ButterflyV4Prepared, prefix: &[u16], cap: usize| -> Vec<u16> {
             let (&last, head) = prefix.split_last().unwrap();
             let mut s = prepared.new_session();
             for &id in head {
@@ -3561,15 +3550,67 @@ mod tests {
             }
             out
         };
-        let mut counter = 5u64;
-        for cap in [1usize, 5, 48] {
-            let prefix = toy_conversation(&mut counter, 12, 8);
-            let (emitted, ended) = reply_ids_emitted(&prepared, &prefix, cap).unwrap();
-            assert_eq!(emitted, client(&prefix, cap));
-            assert_eq!(ended, emitted.last() == Some(&EOS_ID));
-            assert!(emitted.len() <= cap + usize::from(ended));
+        // Untrained models over a three-token vocabulary can only say 1 (end) or 2, so replies
+        // that end by the end token after some content, and replies that reach the cap, turn up
+        // within a few seeds with no training. The table is set non-zero so the reads are in
+        // the loop.
+        let (mut by_end, mut at_cap) = (0u32, 0u32);
+        for seed in 0..64u64 {
+            let cfg = ButterflyV4Config {
+                vocab: 3,
+                dim: 32,
+                layers: 1,
+                reglu_branches: 2,
+                pkm_heads: 4,
+                pkm_sub_keys: 4,
+                loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
+                seed,
+            };
+            let mut model = ButterflyV4Model::new(cfg).unwrap();
+            model.enable_lookback().unwrap();
+            for (i, v) in model.lookback_emb.iter_mut().enumerate() {
+                *v = ((i * 37 + seed as usize * 101) % 2001) as i16 - 1000;
+            }
+            let prepared = ButterflyV4Prepared::from_model(&model).unwrap();
+            for prefix in [&[0u16, 2][..], &[0, 2, 2], &[0, 2, 2, 2, 2]] {
+                for cap in [1usize, 2, 5, 48] {
+                    let (emitted, ended) = reply_ids_emitted(&prepared, prefix, cap).unwrap();
+                    assert_eq!(emitted, client(&prepared, prefix, cap), "seed {seed} cap {cap}");
+                    assert_eq!(ended, emitted.last() == Some(&EOS_ID));
+                    assert!(emitted.len() <= cap + usize::from(ended));
+                    match emitted.last() {
+                        Some(&EOS_ID) if emitted.len() > 1 => by_end += 1,
+                        Some(&2) if emitted.len() == cap => at_cap += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert!(
+            by_end > 0 && at_cap > 0,
+            "both ways of ending must be compared: end {by_end}, cap {at_cap}"
+        );
+        // The serving session never proposes the start token unless it is the only token
+        // (`token_admissible` in `ButterflyV4Prepared::from_model`). So a start-token ending is
+        // reachable only with a one-token vocabulary, where it is the whole reply.
+        let one = ButterflyV4Model::new(ButterflyV4Config {
+            vocab: 1,
+            dim: 32,
+            layers: 1,
+            reglu_branches: 2,
+            pkm_heads: 4,
+            pkm_sub_keys: 4,
+            loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
+            seed: 3,
+        })
+        .unwrap();
+        let one = ButterflyV4Prepared::from_model(&one).unwrap();
+        for cap in [1usize, 2, 5] {
+            assert_eq!(reply_ids_emitted(&one, &[0, 0], cap).unwrap(), (vec![0], false));
+            assert_eq!(client(&one, &[0, 0], cap), vec![0]);
         }
 
+        let mut counter = 5u64;
         // The toy's last read is the value, at matched length two, and nothing else reads it.
         let toks = toy_conversation(&mut counter, 40, 64);
         assert_eq!(toks.len(), 47);
