@@ -85,4 +85,13 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
   - Pass: one proposed next step, the owner's call.
   - Fail: the stop and the classified report.
 
+## 6. FIT round 1 and the fixes
+
+- A fresh non-author reviewer found the scripts could turn an instrument fault into a FAIL. Fixed before any training:
+  - `run.sh` now exits before a verdict on any GPU token or read diff (`jq -e` on `.gpu`), on unequal `batch_order_sha256` between the arms, or on any client/replay difference in reply text **or** stop on any turn.
+  - `score.sh` no longer swallows a client crash: a non-zero exit or a missing stop line is recorded as stop `error`, and the script exits 3.
+  - Stops are compared in the replay's spelling (`eos`, `cap`).
+  - `run.sh` writes `verdict.json` with each section 4 rule computed, so the verdict is not read by hand.
+- **Dry run on `f0`, CPU, the final data:** the client and the replay agree on all 128 turns, text and stop, with 0 client errors (`../evidence/pre/f0-B-client.json` against `../evidence/pre/f0-B-replay.json`; 120 cap, 8 eos). That includes turn 2 after a wrong turn 1, so the client re-encoding its own text matches the replay.
+
 TEST FITNESS: PENDING
