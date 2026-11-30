@@ -139,3 +139,25 @@ ORDER plan step 4. A toy conversation of `47` tokens: a two-token key, one of `6
 - **Reading, by the rule fixed in the code before the first rung ran:** `READ_USED` at every rung. Handed the read, this stack learns to use it on the CPU and the serving session returns the value; with the table set to zero the same model is at chance.
 - **What the check does not show.** It is a toy with one fact, one fixed key and a `64`-value answer set. It says nothing about ordinary conversations; that is the GPU run's question.
 - **A number that cuts the other way.** Trained without the table, the model reaches `79` of `256` at `10,000` steps, against `4` to `6` at the shorter rungs. On this toy the stack's own carry can move part of the value across `40` tokens when it is trained long enough. So "this stack cannot carry a fact at all" is not what the toy shows; "it has not learned to on real conversations" is what `claude-448` measured (`0` of `256`).
+
+## Merge with main while the run is live (30 November, 07:10 UTC)
+
+Main gained the in-context read of unit `claude-457` in `butterfly_rotor_v4.rs`, the file where this unit adds the look-back read, and PR 241 could no longer merge. Main at `a61b46726d96203cac2e7b7d59e296795d53c360` is merged into the branch at `bf025b5eaf199841eaf1feca8a5379c9377bdda9`. The pod was not touched: it trains from `67e6fc8d18df432f53c29653d2028a0fd92a953b` and nothing on it was rebuilt.
+
+- **Both reads are kept.** A model may hold the look-back table, the in-context read, both or neither. The look-back row is added to the token embedding at the input; the in-context read acts before the final norm, as on main.
+- **Decision by the top [claude] session, logged for Casey, who can reverse it: header byte 38 is a bit set.** Each unit had given the value `1` to its own trailing block. Bit 0 (`1`) keeps main's meaning, the in-context read's block. Bit 1 (`2`) now marks the look-back table. With both, the table comes first in the file.
+- **The run's `lb` files carry the earlier value.** The pod's trainer writes the table under the value `1`. The reader accepts that one earlier encoding: value `1` with a remainder after the layers that has the table's size and not the in-context block's size. A file read this way is saved again with bit 1, so a re-save differs from the pod's file in the flag byte and the checksum. Scoring reads the pod's own files and compares the hashes of those.
+- **Optimizer stream.** The table's update keeps its place right after the layers; the in-context read's slices stay last.
+
+| Check at the merged tree (Wick, CPU) | Result |
+|---|---|
+| Every test of `uor-r4-native-vector` | `106` pass, `0` fail |
+| New test of the earlier encoding, with its reader set aside | fails; passes with the reader restored |
+| New test of one model with both reads | one file with both blocks reloads equal; reference step and prepared engine agree on `22` tokens |
+| `uor-chat` with the `butterfly-v4-client` feature | builds |
+| This unit's trainer crate | `28` tests pass |
+| The `claude-457` trainer crate against the merged crate | `18` tests pass |
+| First smoke's saved files, the look-back one in the earlier encoding | `60` reply files and `40` client traces equal the rehearsal made before the merge |
+| `host-check` at `400` steps | equals [host-check-steps-400.json](evidence/host-check-steps-400.json) with and without the table |
+
+- **What these checks do not show.** No GPU build was made from the merged tree, and no model was trained with both reads at once. The smoke files are untrained, so their replies are an instrument check and not a reading.
