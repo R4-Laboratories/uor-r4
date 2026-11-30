@@ -22,9 +22,13 @@ What this sheet does not claim, whatever the result:
 - **Binaries.** `conjunction-probe-c451b` `7efb8d6f04d3c54052a498b74c8e62b04c93952e3fb4c298fbe84291c2e6e080`; `question-reader-d11-c451a` `dd4fdf488e8b96880287d95c7f023537f34386f4af5d4a485dba68f2aa9fc8c5`; the panel instrument `080d442bb84a4a6e1196c52bea190201e5e584fe486f5304c09316ac202d7918`.
 - **Trunk.** M1 seed 1, D11 `04652a3de8e966a23539b04fbd77c7d9872d9f13a541fcb224d48e766e2c147d`. Its tables `roots`, `steps`, `compose` as `seed1-trunk-key.json` `05df76adf8827f0861af6fb47df6f59dce12c77aac4b0166888f776c755af6c4`.
 - **C.** `reader-save T M OUT 4096 192 48 0 1 8 - 1 - pair open precise,across frame+frame/htwsp:K`. File `afcc43d150b6d28b891797a6daf0f4dc6fe87913e095e44c074eee362bd5a67f`, `7,687,066` bytes, key marks `87`. Question form and reply so far: the frame transported over their tokens. Tail, a pointer's word, a pointer's stand, the pair rows: the frame of one token. A slot's token stays a token id (the output).
+- **C's tables on the device** (`TrunkTables::of`, `conjunction/flat.rs`, lines 177 to 224). Two for the transport: `steps`, a token's four step frames, and `compose`. Four code tables, one code a token, filled on the host before any read: `tail_codes`, `word_codes`, `stand_codes`, `pair_codes`. The kernel looks these four up; it does not work them out from `steps`. `history_codes` is empty, because the reply so far is keyed by the transported frame.
 - **The artifact.** `a8d765df33295f8a0bc684b13834a41d8674cb227ca92564b2ae2ee8f5a40799`, `94,223,453` bytes: an 8-byte mark, a header length, a `239`-byte header, C's file, then the parent's bytes unchanged.
-- **N, the no-memory control.** The same command with WINDOW `16` in place of `192`. A read reaches at most 16 tokens back; the asked turn is 16 to 23 tokens in TRAIN and in every panel here, so no read reaches a told turn. File `47e0d8aab830e6670d7ed965b8293401a0a0f08cc850a6bfb30c3ea6926fc761`. It trains: `776,810` held rows.
-- **Controls inside `reader-gpu`** (`conjunction-probe.rs`, lines 2270 to 2320): the *table control* reads with `steps` and every code table turned by one id; the *frame control* reads with `steps` alone turned, every code table as it was. The second breaks the form and the reply so far, and nothing else.
+- **N, the no-memory control.** The same command with WINDOW `16` in place of `192`. A read reaches at most 16 tokens back, so it reaches no told turn where the asked turn (the tokens after the last end mark) is 16 tokens or more. Counted: 16 to 23 tokens over the `20,000` answered questions of TRAIN ([PROBE.md](../../loop/tasks/m2-train-grounded-replies/claude-451/PROBE.md), probe 1 result), and 16 to 23 on each of the eight panels here (host, 29 Nov). The script counts the panels again and stops if one asked turn is under 16. File `47e0d8aab830e6670d7ed965b8293401a0a0f08cc850a6bfb30c3ea6926fc761`. It trains: `776,810` held rows.
+- **Controls inside `reader-gpu`** (`conjunction-probe.rs`, lines 2270 to 2320). Both clone the tables and turn some by one id, so a token is given its neighbour's entry.
+  - The *table control* turns every table of six that is not empty. For C that is five: `steps`, `tail_codes`, `word_codes`, `stand_codes`, `pair_codes`. Every key of C is then wrong.
+  - The *frame control* turns `steps` alone. For C the question form's key and the reply-so-far key are built from `steps` and `compose` (`frame_form` and `history_words`, `flat.rs` lines 399 to 424), so both change. The tail, the pointer's word, the pointer's stand and the pair rows are read from the four code tables, which this control does not touch.
+  - If C held no code table, the table control would turn one table and the two controls would be one read. The report says which tables are held (`trunk_keys`), and bar (b) fixes what it must say.
 - Grammar `90429301dccbf2e1b9c1594fb9869c7b285e61f137beffe6008392e5a4ba32c4`; tokenizer `d36d3e8700a123e620012df77de195f244fbdb4d05d9e1aa7e77fa9407590f89`.
 
 ## Data split
@@ -36,22 +40,22 @@ What this sheet does not claim, whatever the result:
 
 ## Steps
 
-One script on wick, `~/work/claude/c451/dev1-run.sh`, SHA-256 `8d4d4fd71fd9d690ac103fac375657be8478cc1ef1b78bca1ac9b92e0a5ac45e` (laptop copy `local/c451/dev1-run.sh`). It writes a new folder `runs/dev1` and refuses an existing one.
+One script on wick, `~/work/claude/c451/dev1-run.sh`, SHA-256 `0b9dd5ee083401b4c3e6adda392c8a50eeaaead5ab456648dc104034f5b89b0c` (laptop copy `local/c451/dev1-run.sh`). It writes a new folder `runs/dev1` and refuses an existing one. An interrupt stops its sampler and gives the lock back.
 
 1. **Pins.** 18 files by SHA-256; one difference stops the run.
-2. **Host, from the artifact file.** `question-reader-d11 trunk-key` writes its trunk tables. The reader is cut from the file by the header's own lengths and must be C's bytes; the three tables must equal the saved key's.
-3. **CUDA TRAIN.** `reader-gpu-train` for C (window `192`) and N (window `16`), `inorder`, against the host files. Each command trains on the GPU three times: the file, a second run, and a control that writes replies last first.
+2. **Host, from the artifact file.** `question-reader-d11 trunk-key` writes its trunk tables. The reader is cut from the file by the header's own lengths and must be C's bytes; the three tables must equal the saved key's. The asked turns of each panel are counted; one under 16 stops the run.
+3. **CUDA TRAIN.** `reader-gpu-train` for C (window `192`) and N (window `16`), against the host files. The command itself fixes the choices `- 1 - pair open precise,across` of `reader-save` (its doc comment, `conjunction-probe.rs` line 2940); `inorder` is its in-order TRAIN, the default; the last argument gives the key set. So the arguments here are those of the save. Each command trains on the GPU three times: the file, a second run, and a control that writes replies last first.
 4. **CUDA reads**, for each of the eight panels: the artifact's host-served words (`question-reader-d11 words`); `reader-gpu` for C on the reader and tables of step 2; `reader-gpu` for N on its file.
 5. **Grades of `dev-e`**, host, by the registered instrument: C, C with pairs swapped, the two controls' replies taken from C's `dev-e` report, and N.
 
-Steps 3 and 4 hold the labs' GPU lock. Before each kernel command the script requires no compute process but the owner's server and `8,000` MiB free; otherwise that command is not run and the line says so. A failed command is logged and the run goes on.
+Steps 3 and 4 hold the labs' GPU lock. Before each kernel command the script requires no compute process but the owner's server and `8,000` MiB free; otherwise that command is not run and the line names it. A failed command is logged and the run goes on.
 
 ## Bar (pre-registered)
 
 PASS, all of:
 
 - **(a) TRAIN.** For C and for N: `equal` true; the GPU's bytes are the host file; the same on a second run; the control's bytes differ.
-- **(b) C's reads, each of eight panels.** `equal` true; `0` prompts read on the GPU that differ; the report's reader is C; the host words and the kernel's words both hash to the artifact's served words; kernel exact, host exact and artifact exact are one number, the Expected one.
+- **(b) C's reads, each of eight panels.** `equal` true; `0` prompts read on the GPU that differ; the report's reader is C; the host words and the kernel's words both hash to the artifact's served words; kernel exact, host exact and artifact exact are one number, the Expected one. The report's `trunk_keys` says: forms keyed by one trunk frame; the reply so far keyed by a trunk frame and not coded an id; tail, pointer word, pointer stand and pair coded; `5` tables turned in the table control.
 - **(c)** C on `m2-reply512` at `256` or more.
 - **(d)** C on `dev-e`, graded: `52` pairs and `104` rows or more.
 - **(e) Controls on `dev-e`, graded,** each under `13` of `128` pairs: tables turned, step table alone turned, N, and C with pairs swapped.
@@ -73,7 +77,8 @@ Written before the run, for the controls:
 Outcomes other than PASS:
 
 - **(a) or (b) or (f) fails:** the kernels do not write or read this key set or this window as the host does. Source work in this unit's scope, a new build and a new sheet. No draw.
-- **(e), frame control at `13` pairs or more:** C's replies do not need the transported frame. No draw for C as it stands; a notebook row; what the ladder is keyed by is the next question.
+- **(b), `trunk_keys` not as written:** the controls are not the ones this sheet describes (with one table turned they are one read). A tooling stop: no control count is read as a result.
+- **(e), frame control at `13` pairs or more:** C still answers with its form key and its reply-so-far key both wrong. Those two keys, the only ones read from the transported frame, are then not what carries its replies; the four per-token codes are. A notebook row. No draw until I have written that up as a decision with its own review: draw with the claim cut down to "the trunk's tables are read" (the draft card allows no word about the transported frame unless this control holds), or change the key set first.
 - **(e), N at `13` or more:** the window cut does not take memory away. Another control is designed. No draw.
 - **(e), table control or swapped pairs at `13` or more:** the control or the grader is not what I think it is. Resolved before any sheet.
 - **(c) or (d) fails with (b) holding:** cannot happen unless a host count above is wrong; treated as a tooling stop.
@@ -92,13 +97,25 @@ Outcomes other than PASS:
 
 ## Stop rule
 
-One pass. A tooling stop gives no count for the rows it touches. It may be repaired without changing source, readers or panels, and the whole script run again in a new folder `runs/dev1b`; every run and its outcome is recorded. A change to source, a reader, the panel set or the bar needs a new sheet.
+One pass. A *tooling stop* is an outcome that is not a reading of a reader: a pin that differs, an asked turn under 16, a kernel command not run because the card was busy or short of free memory, a command that exits non-zero for a reason outside the reader, a report or field that is missing, or `trunk_keys` not as bar (b) writes it. A tooling stop gives no count for the rows it touches. It may be repaired without changing source, readers or panels, and the whole script run once more in a new folder `runs/dev1b`. That is the only rerun: a second tooling stop ends this sheet. Every run and its outcome is recorded. A change to source, a reader, the panel set or the bar needs a new sheet.
 
 What each outcome unlocks:
 
 - **PASS.** The candidate's hashes are committed (ORDER step 4), then the brief for `m2-fresh256d`, then the draw, then sheet 2 for the one gate read.
 - **Any other outcome:** as listed under the bar. None of them draws a panel.
 
-Fitness read. Pending.
+## Fitness reads
 
-TEST FITNESS: PENDING - no read yet.
+**Read 1** (fresh-context reader, not the author, at `1628979a23cc`): NOT FIT. One blocker: the sheet did not say, for C, which tables the frame control turns. If a token's own frame were worked out from `steps`, turning `steps` would also break the tail, word, stand and pair keys; and if C held no code table the two controls would be one read. Six notes: why `inorder` alone matches the saved file; where the 16 to 23 was counted; what a tooling stop is and how many reruns; the skip line should name its command; an interrupt should free the lock; print the tables turned and each control's differing prompts.
+
+What changed after read 1:
+
+- The tables C holds on the device are stated from the source, with what each control turns and the one-read case; bar (b) now fixes the report's `trunk_keys`.
+- The frame-control outcome says which keys the control breaks and what a miss would mean.
+- Step 3 says where the save's choices come from. N's entry cites the counts; the script counts the asked turns of all eight panels and stops under 16.
+- A tooling stop is defined and capped at one rerun.
+- The script (new SHA-256 above) names the skipped command, frees the lock on an interrupt, and prints the key flags, the tables turned and each control's differing prompts.
+
+**Read 2.** Pending.
+
+TEST FITNESS: PENDING - read 1 NOT FIT, repaired; read 2 pending.
