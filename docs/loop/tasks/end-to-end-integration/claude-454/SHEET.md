@@ -42,7 +42,7 @@ Checks of the instrument. A failure of any of them means the run says nothing ab
 | I5 | Untrained arms agree | `[v4 stage 0]` lines of `gpu0.log` and `gpu1.log` | `chat-v0-p2`, `E1_all` and `E1_nov` equal |
 | I6 | Saved file replays | each arm's replay fixture, read by `bench-cpu` on the laptop | `cuda_vs_cpu_replay_diffs` `0`, `determinism_replay_diffs` `0` |
 | I7 | Receipts | `receipts.sha256` on the pod, the laptop and Wick | every line verifies; the three copies agree |
-| I8 | The ordinary client is the scored path | for each of the `20` conversations of bar 2 and the off-panel line, the client trace of the saved `lb` file against the trainer's own free-run function (`generate_unwrapped_cpu`, which the told-fact count is scored with) fed the trace's `prefix` | `emitted` tokens equal on all `20` |
+| I8 | The ordinary client is the scored path | for each of the `20` conversations of bar 2 and the off-panel line, on each of the two saved files (`lb` and `c0`): the client trace against the trainer's own free-run function (`generate_unwrapped_cpu`, which the told-fact count is scored with) fed the trace's `prefix` | `emitted` tokens equal on all `40` |
 
 - **Pod.** One Vast `2 x RTX 5090` pod through `scripts/pod/uor-pod`, at most `$2.50`/h, lease `12` h. `uor-pod status` is read first; the lab total stays inside `4` pods and `$8`/h.
 - **Time.** Pre-flight and smoke about `25` minutes; each arm about `4` hours at `18,000` tokens/s plus stage scoring; `lb` starts about `20` minutes after `c0`. About `5.5` hours of pod time, about `$14`.
@@ -59,20 +59,22 @@ Checks of the instrument. A failure of any of them means the run says nothing ab
 | 1 | `S.e1_devtune.counterfactual_prompt_shuffle.delta_micro_bpb` | at least `50,000` |
 | 2 | `emitted` of the client traces (`uor-chat --butterfly-v4`, cap `48`, the saved `lb` file) for `a1-far-azure` against `a2-far-crimson`, and for `d1-far-volcano` against `d2-far-cats` | each pair differs at some reply token |
 | 3 | `U.e3_m2_unwrapped.active.complete` and `U.e3_m2_unwrapped.no_memory.complete` | active at least `1`; no-memory exactly `0` |
-| Off-panel | the `16` conversations of [offpanel/](offpanel/) (`8` wordings, two invented values each, hashes in [offpanel.sha256](offpanel.sha256)), same client and cap | at least `1` reply is an answer: it contains its own told value, does not contain its mate's, and does not contain the text of the last user message |
+| Off-panel | the `16` conversations of [offpanel/](offpanel/) (`8` wordings, two invented values each, hashes in [offpanel.sha256](offpanel.sha256)), same client and cap | at least `1` reply is an answer: it contains its own told value, does not contain its mate's, and does not contain the text of the last user message. "Contains" is a case-sensitive byte match in the reply text the client prints; the values are the strings of `offpanel/values.tsv` |
 
 Reported beside the bars, and not part of them:
 
 - `U.e3_m2_unwrapped.role_swapped.complete`. A high count means the reply copies a told value without reading which question was asked. [claude] says so in words if it happens.
 - The same four readings for `c0`. Three of them enter the PASS rule below; `c0` on bar 2 is reported, and if `c0`'s pairs also differ [claude] says that bar 2 carries no evidence.
-- The `20` replies of I8 once more with the table set to zero in memory. If none changes, the trained table does not reach a free-run reply. That is a reading about the model, not an instrument failure.
+- The `20` `lb` replies of I8 once more with the table set to zero in memory. If none changes, the trained table does not reach a free-run reply. That is a reading about the model, not an instrument failure.
 - What `lb` lost against `c0`: reply loss (`S.e1_devtune.all_answer.micro_bpb`), tokens per second on one M1 core (`bench-cpu`, median of `7`), bytes on disk (`R.config.artifact_bytes`), replies that end by themselves (`U.e2_freerun.natural_eos`) and looping replies (`U.e2_freerun.fourgram_loops`).
 
 Outcomes, exactly one:
 
 - **INSTRUMENT.** Any of I1 to I8 fails. No reading about the look-back is taken. I6, I7 and I8 are checked again on the saved files after the instrument is fixed, with no retraining. For I1 to I5 the named instrument is fixed and the same two arms are rerun once. A second instrument failure ends the unit with the instrument named and no reading.
-- **PASS.** On `lb`, bars 1, 2 and 3 and the off-panel line all pass; and `c0` fails bar 1, bar 3 and the off-panel line, so the gain is the look-back's. No further test. The full-size model is trained with the look-back once and put forward for the Studio; a public listing still needs the owner's word, and the model is not called a milestone model while the two dense loops are in it.
+- **PASS.** I1 to I8 all pass; on `lb`, bars 1, 2 and 3 and the off-panel line all pass; and `c0` fails bar 1, bar 3 and the off-panel line, so the gain is the look-back's. No further test. The full-size model is trained with the look-back once and put forward for the Studio; a public listing still needs the owner's word, and the model is not called a milestone model while the two dense loops are in it.
 - **ANYTHING ELSE**, `c0` clearing bar 1, bar 3 or the off-panel line by itself included. [claude] proposes no further memory, band or wider-window variant, shows the replies in words, and says what it does not understand. A bar that passes alone is reported as what it is; it does not reopen the test.
+
+- **One change from the ORDER's pass rule.** The ORDER's pass needs the three bars and one off-panel answer on `lb`. This sheet also needs `c0` to fail bar 1, bar 3 and the off-panel line. The change can turn a PASS into ANYTHING ELSE and never the reverse. Decision review by the top [claude] session after the first fitness read: a gain the control also shows is not the look-back's (L-010).
 
 The smoke of I3 is a pre-flight. Its losses and replies are not readings and are not quoted as results.
 

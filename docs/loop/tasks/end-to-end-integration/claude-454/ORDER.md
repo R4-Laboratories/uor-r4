@@ -64,3 +64,9 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 - **Cancel probe:** stop before the GPU run if the free count is under its bar, if the parity gate has any diff, or if a file without the table changes any byte or any output.
 - **Stop list:** never open or copy `dev-test.*`; no float, squashing or CUDA `/`; never touch another session's GPU job, lease or files; never write into a sealed run folder; the Hugging Face token never goes to Wick or a pod log.
 - **Not in this unit:** a full-size run; a replacement for the two dense loops; any Studio listing; any reader work (D92).
+
+## Amendments
+
+1. **Batch `170`, not `192`** (`2026-11-30`, before the run). Plan step 5 says "same ... schedule as the saved `250M`-token model", which trained at batch `192`. Both arms train at batch `170`: `18,090` tokens/s against `10,875` on an RTX 5090, measured in `claude-448`. The comparison is `lb` against `c0` of this run. The build is tied to the saved model by running that model's exact batch-`192` command to its step-100 line first. No bar changes. Decision review by the top [claude] session.
+2. **The pass rule also needs the control to fail** (`2026-11-30`, before the run, from the first fitness read). A pass needs `c0` to fail bar 1, bar 3 and the off-panel line. The change can turn a pass into "anything else" and never the reverse: a gain the control also shows is not the look-back's (L-010). Decision review by the top [claude] session.
+3. **Bar 2 is read as written** (`2026-11-30`, before the run). Both pairs must differ within `48` reply tokens. Two identical replies fail it, a pair of identical correct answers included.
