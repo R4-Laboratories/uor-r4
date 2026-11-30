@@ -1,0 +1,41 @@
+# Cancel probe: the candidate and the no-memory control on the host (`claude-451`, steps 1 and 2)
+
+Lab: claude. Written and committed before any save or read. Host CPU on Wick, no GPU, so no sheet (§4.5: host checks). Development panels; no count here is a milestone number. [claude]
+
+## What is run
+
+Source: this branch at `54e124363447cfa18013466aab2cd1f15cc45256` (the code of `main` at `b78ef180f`), built on Wick. Binaries: `conjunction-probe` `d26425bc…49d5fb`, `question-reader-d11` `dd4fdf48…9fc8c5`.
+
+Inputs on Wick, unchanged since `claude-447`: M2's TRAIN stream `data/m2fmt` (`tokens.u16`, `response_mask.u8`), the panel `data/m2fmt/panel.json` (`m2-reply512`), the trunk tables `data/seed1-trunk-key.json`, the parent artifact `c450/in/seed1.d11` (M1 seed 1).
+
+| Read | Command | What it gives |
+|---|---|---|
+| C save | `reader-save T M c.uorrdr 4096 192 48 0 1 8 - 1 - pair open precise,across frame+frame/htwsp:K` | the candidate's file, its marks and rows |
+| C replies | `reader-replies c.uorrdr PANEL … 48 trunk:K` | exact of `512` on `m2-reply512` |
+| C replay | `reader-replay` with the same arguments and the panel | trained bytes are the file; trained, served and forced step words |
+| C artifact | `question-reader-d11 pack seed1.d11 c.uorrdr c.d11`, then `words c.d11 PANEL 48` | the served words and reply ids from the D11 artifact |
+| N save, replies | the C commands with WINDOW `16` in place of `192` | the no-memory control |
+| C and N, development | `reader-replies` on `reword-blind` and `reword-third`, panels `same` and `untold` | host counts, to write sheet 1's expectations from |
+
+Why `16`. A window holds at most that many tokens before the place read (`window_at`). The asked turn (the tokens after the last end mark) is `16` to `23` tokens on `m2-reply512` and on both `same` panels, counted before this page. A window of `16` therefore never reaches a told turn, in TRAIN or in a read, and every key, slot and table is as in C. The script counts the asked turns of the TRAIN stream too; if one is shorter than `16` the control is saved at that length and I say so.
+
+## Written before any read
+
+- **C save:** marks `87`. Held rows `470,000` to `500,000`; pair rows near `30,208`, the count of `hwarp`.
+- **C replies:** `400` of `512`, my range `380` to `400`. The tail by one token's frame lost `112` alone and with the reply so far and the word (`htw`); the stand and the pair rows each lost none in their own arms. The parts need not add up, hence the range. Every lost reply the reference ended early.
+- **C replay:** trained bytes are the file; trained words equal served words.
+- **C artifact:** `pack` succeeds; `words` gives the file's reader SHA-256, the same exact count as the host, and the host replay's served-words SHA-256.
+- **N save:** it trains: forms and held rows are both above `0`. Its pointer slots are few or none.
+- **N replies:** `0` to `12` of `512`. The panel's values are tokens TRAIN never held ([INVENTORY.md](../claude-447/INVENTORY.md)), and N cannot copy them.
+- **Development panels:** C on `same` within `30` of its `m2-reply512` count; C on `untold` and N on every panel under `13`.
+
+## What each outcome does
+
+- C under `256`, or the artifact's words not the host's: this configuration is cancelled (ORDER, cancel probe). The fallback is the tail by the frame over two tokens.
+- C at `256` or more and the words equal: sheet 1 is written for the GPU.
+- N holds no rows: it does not train, and another control is designed before any sheet.
+- N at `13` or more on `m2-reply512`: the window cut does not take memory away, or the panel can be answered without memory. Either is reported and resolved before any sheet.
+
+## What a pass does not show
+
+Host only: the kernels are not run. One TRAIN stream, development panels read many times, same-lab work. A count on `m2-reply512` says nothing of a fresh draw.
