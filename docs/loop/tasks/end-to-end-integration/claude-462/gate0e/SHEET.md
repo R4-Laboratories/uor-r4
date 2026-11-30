@@ -67,7 +67,7 @@ Lab: claude. Date: 2026-11-30 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
 4. **New prose (P):** `kv-ptr` `value_copied` ≥ 32/64 and ≥ `nokv` + 20. Exact is reported beside it.
 5. **Spans in new prose (Q):** `kv-ptr` `value_copied` ≥ 32/64 and ≥ `nokv` + 20. Exact is reported beside it.
 6. **No regression (S):** `kv-ptr` exact ≥ 48/64.
-7. **The pointer carries it:** `kv-ptr-ablated` ≤ `nokv` + 5 on M and on Q.
+7. **The pointer carries it:** `kv-ptr-ablated` ≤ `nokv` + 5 on M (exact, `fact_hits`) and on Q (`value_copied`).
 8. **Verdict:** PASS only if rules 1–7 all hold. Every rule's number is reported whatever the verdict; a FAIL names the rules that missed.
 
 ## 5. Rival explanations and falsifiers
@@ -92,6 +92,15 @@ Lab: claude. Date: 2026-11-30 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
 - **R2 supported:** the gain is not copy. Reported as such; no next run on this line without a design change.
 - **S regresses:** reported; the mix ratio is a configuration, not a closed mechanism (§4.1).
 
-## 7. FIT
+## 7. FIT and the fixes
 
-Pending: a fresh-context reviewer who did not write this unit reads this sheet, `run.sh`, `score.sh`, `src/gate0d_train.rs` and the data file's checks before any training.
+A fresh-context reviewer who did not write this unit read the sheet, `run.sh`, `score.sh` and the data file at head `740176f34`, and rated it **FIT** with no blocker.
+
+- **Its own leak check:** the 320 held-out value words (claude-459 B, claude-461 M, W and P, Q) against every string of the 1,650 training rows, as whole words: empty intersection. The recorded overlap fields agree.
+- **Fixed after the review:**
+  - `run.sh` now exits 9 if a replay report lacks `fact_hits`, `value_copied` or `fact_turns`, so a missing field cannot read as a model FAIL (L-007);
+  - rule 7 now names its metric on each set;
+  - `inputs.sha256` now records `run.sh`, `score.sh` and both binaries.
+- **Recorded, not changed:** the M1 digest is checked after the run, so the script's verdict is `PASS_PENDING_M1`; a failure in the post-verdict Pool A diagnostic leaves `reports.sha256` unwritten, to be hashed by hand.
+
+TEST FITNESS: FIT (non-author review, 2026-11-30)

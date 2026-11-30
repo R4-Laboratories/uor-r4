@@ -28,7 +28,7 @@ if [[ -e "$RUN" ]]; then echo "refusing to overwrite $RUN" >&2; exit 1; fi
 got=$(sha256sum "$F0" | cut -c1-64)
 [[ $got == 8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90f ]] || { echo "f0 sha $got is not the pinned file" >&2; exit 2; }
 mkdir -p "$RUN"; cd "$RUN"
-sha256sum "$F0" "$T" "$TRAIN" "${DATA[S]}" "${DATA[M]}" > inputs.sha256
+sha256sum "$F0" "$T" "$TRAIN" "${DATA[S]}" "${DATA[M]}" "$HERE/run.sh" "$HERE/score.sh" "$B" "$UOR_462_CHAT" > inputs.sha256
 nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu --format=csv > gpu-before.csv
 for ARM in kv-ptr nokv; do
   echo "=== train $ARM $(date -u +%FT%TZ)"
@@ -51,6 +51,7 @@ for ARM in kv-ptr nokv kv-ptr-ablated; do
     "$B" gate0b-replay --unit claude-462 --split "${SPLIT[$S]}" --ckpt "$ARM.uorbfy04" --data "${DATA[$S]}" --tokenizer "$T" --out "$R" --gpu
     if ! jq -e '.gpu.positions > 0 and .gpu.token_diffs == 0 and .gpu.read_diffs == 0 and .gpu.gate_diffs == 0' "$R" > /dev/null; then
       echo "[$ARM $S] GPU REPLAY DIFFERS: $(jq -c .gpu "$R")" >&2; exit 5; fi
+    jq -e '(.fact_hits|type) == "number" and (.value_copied|type) == "number" and (.fact_turns|type) == "number"' "$R" > /dev/null || { echo "[$ARM $S] THE REPLAY REPORT LACKS A METRIC" >&2; exit 9; }
     if [[ $ARM != nokv ]] && ! jq -e '.gpu.gates_checked == true' "$R" > /dev/null; then
       echo "[$ARM $S] the GPU replay did not check the copy gate" >&2; exit 5; fi
     bash "$HERE/score.sh" "$ARM" "$ARM.uorbfy04" "$ARM-$S-client" "${DATA[$S]}" "${SPLIT[$S]}"
