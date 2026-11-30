@@ -40,7 +40,7 @@ Why `16`. A window holds at most that many tokens before the place read (`window
 
 Host only: the kernels are not run. One TRAIN stream, development panels read many times, same-lab work. A count on `m2-reply512` says nothing of a fresh draw.
 
-## Result (30 Nov 2026, Wick host CPU, `runs/probe1`)
+## Result (29 Nov 2026, Wick host CPU, `runs/probe1`)
 
 What missed, first. [claude]
 
@@ -64,3 +64,25 @@ The asked turns of TRAIN before an answered reply are `16` to `23` tokens (`20,0
 Read. The probe does not cancel: C is at `256` or more and the artifact's served words are the host's. N trains and answers nothing, so it can stand as the no-memory control. On the two `same` panels C answers every row, so the `112` lost on `m2-reply512` come from that panel's own value tokens (the stop row of `claude-447`'s trace), and a fresh draw may or may not hold such tokens: its count cannot be guessed from `400`. Next: sheet 1.
 
 Not shown: nothing here ran a kernel. Development panels, same lab.
+
+## Probe 2: the grading path rehearsed on new values (host, written before any read)
+
+Why. The gate read happens once. Its path (panel instrument, `m2-format`, the read, `--grade`) has not been run by this unit, and C has been read on no value outside `claude-447`'s panels. [claude]
+
+What. A development panel `dev-e`: the registered construction of `m2-fresh256` over 34 literals I wrote myself. It is not sealed and no count on it is a result: I know the reader and I chose the words. The instrument took the set on its eighth try (six refusals for words or near-copies of older panels, one for the token budget, after which the eight-word literals use one-token words). Literals SHA-256 `8f1894c828a3f16e5a631848f43910fa3bd454bc675e4487b95aaf0deab28633`; inputs `fe6a190b…553a`; `0` cases outside the grammar; the instrument's four heuristic replies `0` hits each. The literals stay on Wick.
+
+Steps, host CPU: `--emit-dir`, `m2-format … 1 1`, `reader-replies` for C and N, `--grade --reader SHA`, and `--grade … --swap-pairs` for C.
+
+Written before the read:
+
+- **The path runs:** each step exits `0`, and `--grade` takes the `reader-replies` report as it is.
+- **C:** `200` to `256` of `256` rows complete and `77` to `128` of `128` pairs. Every lost reply ended early, as on `m2-reply512`. I hold the range loosely: on two `same` panels C lost nothing and on `m2-reply512` it lost `22` percent.
+- **N:** `0` pairs, `0` rows.
+- **C with pairs swapped:** `0` pairs.
+
+What each outcome does:
+
+- A step fails for a tool reason: repaired here, on this panel, before any sheet.
+- C at `52` pairs and `104` rows or more: sheet 1 as planned, with `dev-e` among its panels.
+- C under that: C would likely miss on a fresh draw, though it passed the ORDER's cancel probe. No draw is made until I have written that up as a decision (widen the cancel rule to this panel, or draw anyway) with its own review.
+- N or the swapped check above `12` pairs: the control or the grader is not what I think it is; resolved before any sheet.
