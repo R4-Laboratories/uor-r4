@@ -148,6 +148,9 @@ fn check_train_matches_client(tok: &ByteBpeTokenizer, c: &Conv, doc: &[u16], mas
         let raw = tok.decode(&ids);
         raw.strip_prefix(' ').unwrap_or(&raw).to_owned()
     };
+    if e1 + 1 > p3.len() {
+        return bad("turn 1 EOS lies past the turn-2 prefix");
+    }
     let ones = |r: std::ops::Range<usize>| mask[r].iter().all(|&m| m == 1);
     let zeros = |r: std::ops::Range<usize>| mask[r].iter().all(|&m| m == 0);
     if !zeros(0..p1.len()) || !ones(p1.len()..e1 + 1) || !zeros(e1 + 1..p3.len()) || !ones(p3.len()..doc.len()) {
@@ -156,7 +159,7 @@ fn check_train_matches_client(tok: &ByteBpeTokenizer, c: &Conv, doc: &[u16], mas
     if reply_text(&doc[p1.len()..e1]) != c.trained_fact || reply_text(&doc[p3.len()..doc.len() - 1]) != c.partner {
         return bad("a masked span does not decode to its reply");
     }
-    if doc[doc.len() - 1] != EOS_ID || e1 + 1 > p3.len() {
+    if doc[doc.len() - 1] != EOS_ID {
         return bad("document does not end in EOS after turn 2");
     }
     Ok(())

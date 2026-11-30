@@ -53,4 +53,6 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
 
 The 15 `claude-453` baseline conversations through the client for `f0` and each arm, beside one another, for what the fine-tune cost.
 
-TEST FITNESS: PENDING
+Reviewed by a fresh-context non-author reviewer in two rounds: round 1 UNFIT (train/client token identity unchecked, stop decisions unchecked on CUDA, PASS claim too broad, and three smaller items), round 2 FIT after the fixes at `d24aa553326dda869a15bd03f55022a969407b43`; its two minor notes (a check order, a hard-coded thread note) are fixed or carried to the REPORT.
+
+TEST FITNESS: FIT
