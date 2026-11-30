@@ -29,7 +29,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 
 - **Integer pointer/copy readout** on the merged read: `P_final = ((32768 − g)·P_head + g·P_copy) >> 15`, with `g = clamp(2·b_q14 + rs(w·n, 24), 0, 32768)`. `b_q14` starts at 4096, so `g` starts at 8192.
   - No float, sigmoid, softmax or exp. `P_copy` is the read's own weights summed onto the 64×64 head's coarse cells and fine slots of the passage tokens.
-  - Present in the CPU reference, the CPU prepared path and the CUDA kernels. GPU `kv_on` bit 2 marks it.
+  - Present in the CPU reference, the CPU prepared path and the CUDA kernels. On the GPU, `kv_on = 3` (value 2 set on top of the read's 1) marks it; in the file it is header flag 4.
 - **`gate0c-plant`:** pins `f0`, sets `g = 32768`, and checks that an unseen token in the passage is emitted on the CPU reference, the CPU prepared path and the GPU, in two layouts.
 - **`gate0c-data`:** high-entropy single-token dictionary words.
   - 1,717 candidates. Pool A: 1,652 words, each used once, in 1,652 conversations. Pool B: 32 passages × 2 versions over 64 other words.
@@ -182,6 +182,7 @@ Each row is one conversation: the expected reply, then each arm's reply through 
 - **Proposed next step, for the owner's approval (not run):** score the same `kv-ptr` checkpoint, unchanged, on `m2-fresh256` and on a small held-out set of multi-token and natural-prose facts. No new training, Wick only, at $0.
   - It answers whether the pointer's copying carries past one-token dictionary words in fixed templates. Pass and fail each go back to the owner.
 - **The five early-EOS misses and the unselective gate** (frame-step `g` ≈ 0.64) are recorded, not acted on.
+- **A learning-quality defect in the gate's `w` gradient** (review, not acted on, since the run is done): `dg·n` is shifted right by 24 at each step before summing, on both CPU and GPU, so steps with small `dg` add 0 to `w`. The trained `w` still moved (1,024 nonzero entries, max |w| 8,396), but a state-dependent gate learns more slowly than it could. This may explain part of the unselective gate. A fix, which sums unshifted and shifts once per batch, changes training, so it belongs in a later unit with the owner's approval.
 - The checkpoints stay on Wick until the owner says otherwise. They are not on HF.
 
 ## Plain summary
