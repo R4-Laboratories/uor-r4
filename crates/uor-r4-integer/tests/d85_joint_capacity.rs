@@ -395,7 +395,7 @@ fn report_archived(roots: &[Roots], index: &[ArchivedRow], rows: &[Row], arm: &s
     println!("{}", serde_json::json!({
         "schema":"d85-joint-4420-fixed-state-certificate-v2","arm":arm,
         "artifact_sha256":PRIOR_ARTIFACT,"tokenizer_sha256":PRIOR_TOKENIZER,
-        "prior_manifest_sha256":PRIOR_MANIFEST,"rows":rows.len(),"eos_targets":eos,
+        "prior_manifest_sha256":PRIOR_MANIFEST,"rows":rows.len(),"eos_targets":rows.iter().filter(|row| row.target == 1).count(),
         "comparisons":rows.len()*(VOCAB-2),"verdict":result,
         "scope":"canonical original IDs; unchanged prior and supplied effective carry; one shared signed bank per arm; no autonomous generation"
     }));
