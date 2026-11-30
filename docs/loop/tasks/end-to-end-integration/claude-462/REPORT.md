@@ -1,4 +1,4 @@
-# REPORT: end-to-end-integration, claude-462 (Gate 0d: `kv-ptr` retrained from `f0` on multi-token values and varied frames): **FAIL: M 0 → 17/64, W 2/64, P 4/64 and Q 1/64 copied, S 59 → 41/64; the head memorizes training spans, it does not learn to continue a copy**
+# REPORT: end-to-end-integration, claude-462 (Gate 0d: `kv-ptr` retrained from `f0` on multi-token values and varied frames): **FAIL: M 0 → 17/64, W 2/64, P 4/64 and Q 1/64 copied, S 59 → 41/64; training spans are reproduced without the read, held-out spans are not continued**
 
 Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end-integration.md). References #24. ORDER: [ORDER.md](ORDER.md). Sheet: [gate0e/SHEET.md](gate0e/SHEET.md) (FIT, non-author review). Follows [claude-461](../claude-461/REPORT.md). Owner approval: "Yes, run Gate 0d" (2026-11-30T19:27:56Z).
 
@@ -27,7 +27,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   | The label reads luniform. | The label reads lunction. |
 
   W is the same, shorter: 17 of its 62 misses are a cut-off prefix of the expected reply ("offscour vigilante" → "off with correctly", "dedicate ochraceous" → "dededate").
-- **[claude] The training spans were memorized, not copied.** On the first 512 training conversations ([`evidence/run1/run1.log`](evidence/run1/run1.log), Pool A diagnostic, joined to value kinds by hand):
+- **[claude] Training spans are reproduced without the read; held-out spans are not continued.** On the first 512 training conversations (Pool A diagnostic; totals in [`evidence/run1/run1.log`](evidence/run1/run1.log), the join to value kinds in [`evidence/run1/poolA-by-kind.json`](evidence/run1/poolA-by-kind.json) from the committed `*-A-replies.json`):
 
   | Value kind | `kv-ptr` exact | `nokv` exact (no read at all) |
   |---|---|---|
@@ -35,7 +35,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   | multi-token word | 152/170 | 91/170 |
   | two words | 151/170 | 78/170 |
 
-  `nokv` reproduces 78 of 170 two-word training values with no read, so the head stores whole training spans. `kv-ptr` reproduces 151/170 of those, but only 2/64 held-out two-word values. **[claude] Reading:** the pointer supplies the first piece or pieces; the head finishes spans it has stored. On an unseen span there is nothing stored to finish, and the read does not step on to the next passage token. Training on spans taught the head the training spans, not the pointer how to continue.
+  `nokv` reproduces 78 of 170 two-word training values with no read, so in this configuration the head alone can produce whole training spans. `kv-ptr` reproduces 151/170 of those, but only 2/64 held-out two-word values. **[claude] Reading:** the pointer supplies the first piece or pieces; the head finishes spans it has stored. On an unseen span there is nothing stored to finish, and the read does not step on to the next passage token. In this configuration, training on spans did not teach the pointer to continue an unseen one. This is an observation of one recipe and one data mix, not a closed mechanism (§4.1).
 - **[claude] New prose: the model answers with another passage's sentence.** P exact 4/64, Q 1/64. 25 of 64 P replies and 17 of 64 Q replies reuse a reply frame from the training prose:
 
   | Question's expected reply | Reply |
@@ -80,7 +80,7 @@ All on Wick's 4090, $0, no pod. `kv-ptr` sha `edd9c88e…e3bf`, `nokv` `0885199b
 - `cargo test --release` in `claude-457/butterfly-v4` (non-CUDA) at `7867f33e3`: 22 passed.
 - On Wick, the `--features cuda` build and `uor-chat` (`chat-client,butterfly-v4-client`) from `7867f33e3`; the scripts, both binaries and all inputs are hashed in [`evidence/run1/inputs.sha256`](evidence/run1/inputs.sha256).
 - **`run.sh` gates, all passed:** the `f0` pin; equal batch orders; a copy pointer in `kv-ptr`; GPU 0 token, read and gate diffs on all 15 scored replays; every replay report has its metrics; client == replay in reply text and stop on every turn of all 15, and in counts; every set 64 turns; the ablated gate 0 on every set.
-- **M1:** `gate0b-replay` built without CUDA on this laptop from `7867f33e3`, on the copied `kv-ptr` (sha checked). Digests equal Wick's on Q (`32af7f…608d`) and M (`9923a8…0c4`) ([`evidence/m1/m1-kv-ptr-digests.jsonl`](evidence/m1/m1-kv-ptr-digests.jsonl)).
+- **M1** ([`evidence/m1/m1-digest-check.json`](evidence/m1/m1-digest-check.json), both `equal: true`; `evidence/run1/verdict.json` keeps the `m1_digest: "pending"` that `run.sh` writes, since the M1 step runs after it): `gate0b-replay` built without CUDA on this laptop from `7867f33e3`, on the copied `kv-ptr` (sha checked). Digests equal Wick's on Q (`32af7f…608d`) and M (`9923a8…0c4`) ([`evidence/m1/m1-kv-ptr-digests.jsonl`](evidence/m1/m1-kv-ptr-digests.jsonl)).
 - `gate0d-train-data` regenerates `data.json` byte-identically (two runs).
 
 ## Skills used
@@ -105,4 +105,4 @@ All on Wick's 4090, $0, no pod. `kv-ptr` sha `edd9c88e…e3bf`, `nokv` `0885199b
 
 Gate 0c taught the model to copy one new word from a passage. claude-461 found it copies only the first piece of a longer word, and cannot find the word in new kinds of sentences. This run retrained the same model on longer words and new sentences to see whether that fixes both.
 
-It helps a little and costs something. On longer words in familiar sentences it now gets 17 of 64 right, up from 0, and often copies a few pieces before stopping ("pyridinium" → "pyridin"). Two-word answers and new kinds of sentences stay near zero: in new prose it answers with a sentence borrowed from another training story. Its old single-word skill dropped from 59 to 41 of 64. The training words were learned by heart rather than copied, so the next step is a change to how the copy moves along the passage, not more training.
+It helps a little and costs something. On longer words in familiar sentences it now gets 17 of 64 right, up from 0, and often copies a few pieces before stopping ("pyridinium" → "pyridin"). Two-word answers and new kinds of sentences stay near zero: in new prose it answers with a sentence borrowed from another training story. Its old single-word skill dropped from 59 to 41 of 64. The model can produce its training words even without the copy, but it does not continue a copy of a new word, so the next step is a change to how the copy moves along the passage, not more training.
