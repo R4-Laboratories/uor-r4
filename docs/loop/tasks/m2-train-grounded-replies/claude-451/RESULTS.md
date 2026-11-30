@@ -99,3 +99,44 @@ Drawn after the commit that fixed the candidate (`a3b2a05e35f1f7845b141af557cf1c
 - **The four heuristic replies** (copy the first stated value, copy the last, the other role's value, the best constant reply): `0` hits each.
 - **Lengths.** Longest target `18` tokens, longest turn `25`, longest replay `100`; on `dev-e` `14`, `21`, `90`. In the formatted panel: asked turns `16` to `23` tokens, prompts `61` to `87`, references `7` to `21`; on `dev-e` `65` to `86` and `9` to `17`.
 - **The author's runs.** Five runs of the checker, four refusals: three for words an older panel holds (`73`, `7`, `1`), one from the generator.
+
+## Sheet 2: the one read of `m2-fresh256d` on wick's RTX 4090 (30 Nov 2026 UTC, `runs/gate1`)
+
+Sheet: [the frame-keyed reader, the gate read](../../../../harness/prep/m2-train-grounded-replies-frame-reader-gate-2026-11-29.md), FIT on read 2. Script SHA-256 `9e23ceba70c77f84672f7eb928e78342f3fa72812697ba934333e3e14c363c70`. The rehearsal on `dev-e` (`runs/gate0`) passed first and is recorded in the sheet. Then one run of the gate mode: no stop, no repeat, no command skipped. The mark `panel-read` was written at `2026-11-30T01:46:30Z`; **the panel is spent**. Log SHA-256 `141cb97fc1f66bd8e245a1eacee4d8274c17298f0e6cd6ae1c95e2fd3ed41e0c`; the list of its 15 output files `4afb505b2fa497eaa168ab9fb537d5cfab4d93fbab8c32af2b4438e43587f4a8`; `bar.json` `aa3fac234ed4b1cb0e44dfcc97921762dec7fd088080de36b0244b26085c90a9`. Every number below is read from `bar.json`, the grade files and the reports, not from the log. [claude]
+
+### What missed and what limits the read, first
+
+- **C loses 8 rows of 256, the same kind of loss as on every development panel.** The 8 rows share two references of the panel's 52, four rows each, all in rows 65 to 78: one question of each of eight pairs in one block, which is why `120` pairs and not `124`. Each lost reply gives its first four ids right and then ends, where the reference runs to 13 ids. That is the early stop sheet 1 and the host probe saw (`112` rows on `m2-reply512`, `8` on `dev-e`). I counted this by row number and length; I did not open the panel's words, so the token that sets it off is not named here.
+- **The counts are `dev-e`'s to the digit** (`248` rows, `120` pairs). I checked it is not the same read: the reports, the grades and the artifact's read all name the pinned panel `96e78db0…`; the kernel's words hash to `8ebf7638…` here and `fc71e9fa…` on `dev-e`; the frame control gives `48` rows here and `64` there. Both panels hold 34 literals in one construction, and in each draw one literal's eight rows are lost.
+- **The frame control keeps `48` rows of `256`.** It gives `0` of `128` pairs, which is the registered measure. Its counts are the ladder-alone counts field for field, and in all `128` pairs its two replies open alike. So with the step table turned the reader still copies a told value, and answers both questions of a pair the same way, as on `dev-e`.
+- **The card sampler caught none of this run's processes.** It looks once a second; the read kernels ran for `2,312` and `643` microseconds. That the kernels ran is shown by the reports: kernel `c02f12ebc673db996b771b4fe29005a35f6435128bbea49a848de4fcd805c0ed`, prompts read on the GPU `256` and `256`. The rehearsal minutes before peaked at `314` MiB. No timing or memory number is claimed.
+- **The script that ran had no third fitness read.** Read 2 was FIT on `91cb5d10ad69…`; its six notes were then written in, one of them loosening the free-memory bar after the mark. The rehearsal ran those exact bytes first. The card was free throughout, so the loosened bar decided nothing.
+- **The draw's limits stand** (the section above): the author steered to plainer words after its first refusal; same lab end to end.
+- **Wording.** The panel is the registered construction in the wording TRAIN is drawn from, with new values. Nothing here is a read of other wording.
+
+### Against the bar
+
+| Bar | Written before the read | Found |
+|---|---|---|
+| (a) rehearsal on `dev-e` | PASS with sheet 1's numbers; the bar check fails twice when it should | holds (the sheet's rehearsal section) |
+| (b) the read is the artifact's, 22 lines | all true | all 22 true. Kernel, host and artifact give `248` exact; the kernel's and the host's words hash to the artifact's served words `8ebf76385aee140421172124c2437528e35c3099ee3b8d2682d67dd46cafb245`, their reply ids to its served ids `88b934af7a485b4256f5c71f172c11aea1f91f8a6e8c58be93efe58f5ee80066`; `0` prompts differ; forced steps differ on `0`; `trunk_keys` as written, `5` tables turned; each control changed all `256` prompts |
+| (c) C, graded | `52` pairs and `104` rows or more; my guess `77` to `128` pairs, `200` to `256` rows | `120` of `128` pairs, `248` of `256` rows; `bar_met` true; counts and `bar_met` agree |
+| (d) table control | under `13` pairs; guess `0` and `0` | `0` pairs, `0` rows: one id, the same on every row, and no end mark |
+| (d) frame control | under `13` pairs; guess `0` pairs, `48` to `80` rows | `0` pairs, `48` rows |
+| (d) N, no memory | under `13` pairs; guess `0` and `0` | `0` pairs, `0` rows; the first id right on `256`, every reply ended, no reply complete |
+| (d) C with pairs swapped | under `13` pairs; guess `0` | `0` pairs, `0` rows |
+| (d) the audit's four heuristic replies | each under `13` hits | `0` hits each |
+
+No guess missed its range. The frame control's rows sit on the low edge of mine.
+
+### Read
+
+PASS by the pre-registered bar, on one draw and one read.
+
+- Reader C, cut from the D11 artifact `a8d765df…a40799` and read by the CUDA kernel with the tables cut from the same file, gives complete correct replies on `248` of `256` rows of values it had never met, `120` of `128` pairs (`93.75` percent).
+- The replies the instrument graded are, id for id, the replies the artifact serves.
+- Without a told turn (N) it completes nothing. With its five trunk tables turned it completes nothing. With the step table alone turned it cannot tell the two questions of a pair apart. With the pairs swapped the grader gives `0`.
+
+With sheet 1's `400` of `512` on `m2-reply512`, both counts of gate G1 are met and each control holds. G1 also asks for the decision card approved by the top session; that is [DECISION.md](DECISION.md), put forward and not approved when this is written. **No field of `docs/harness/milestones.json` is changed by this result.** Against M2's headline: the headline stays `512` of `512` for reader A until the card is approved; this reader's count on the same panel is `400`.
+
+Not shown: other wording, a second TRAIN stream or trunk seed, a second draw, another lab's read, the D87 corpus.
