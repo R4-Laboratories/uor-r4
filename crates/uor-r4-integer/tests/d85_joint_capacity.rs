@@ -282,3 +282,120 @@ fn supplied_fixed_state_packet() -> Result<(), Box<dyn Error>> {
         "rows":rows.len(),"comparisons":n,"verdict":verdict,"scope":"fixed carries, fixed priors, canonical target IDs, one snapped bank"}));
     Ok(())
 }
+
+
+// Consume the EXACT already-exposed 4420 prior export instead of inventing a
+// new corpus or requiring another GPU pass. Masked/base carry only: source
+// conditioning changes the effective carry and is outside this adapter.
+#[derive(Deserialize)]
+struct ArchivedRow {
+    split: String,
+    id: String,
+    offset: usize,
+    target: u16,
+    carry: u16,
+    prefix_sha256: String,
+    prior_winner: u16,
+    prior_winner_mass_q48: u64,
+    prior_ties: usize,
+}
+
+const PRIOR_MANIFEST: &str =
+    "769913cadf7460194a7e1859d3f289605571ccfed2ec7eb8a8c10ac978afb4c3";
+const PRIOR_ARTIFACT: &str =
+    "e0ffbba19deb34df085d002c1062dd43e88adf98a2aac6aa81d469ab98507776";
+const PRIOR_TOKENIZER: &str =
+    "a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377";
+
+fn digest(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn archived_member(root: &Path, manifest: &str, name: &str, limit: usize)
+    -> Result<Vec<u8>, Box<dyn Error>>
+{
+    let mut hits = manifest.lines().filter_map(|line| line.split_once("  "))
+        .filter(|(_, member)| *member == name);
+    let (expected, _) = hits.next().ok_or("member missing from pinned manifest")?;
+    assert!(hits.next().is_none(), "duplicate pinned member");
+    let path = root.join(name); // name is a fixed literal, not manifest-controlled
+    if fs::metadata(&path)?.len() > limit as u64 { return Err("member too large".into()); }
+    let bytes = fs::read(path)?;
+    assert_eq!(digest(&bytes), expected, "archive member differs");
+    Ok(bytes)
+}
+
+#[test]
+#[ignore = "reads explicitly supplied, already-opened 4420 fit-only prior archive"]
+fn archived_4420_masked_joint_witness() -> Result<(), Box<dyn Error>> {
+    let directory = std::env::var_os("D85_4420_PRIOR_DIR").ok_or("D85_4420_PRIOR_DIR is required")?;
+    let root = Path::new(&directory);
+    let manifest_path = root.join("members.sha256");
+    if fs::metadata(&manifest_path)?.len() > 8192 { return Err("manifest too large".into()); }
+    let manifest = fs::read(&manifest_path)?;
+    assert_eq!(digest(&manifest), PRIOR_MANIFEST);
+    let manifest = std::str::from_utf8(&manifest)?;
+    let raw_roots = archived_member(root, manifest, "roots.bin", 4 * VOCAB)?;
+    let raw_prior = archived_member(root, manifest, "prior-q48-le.bin", MAX_ROWS * (VOCAB - 1) * 8)?;
+    let index = archived_member(root, manifest, "rows.jsonl", 512 * 1024)?;
+    assert_eq!(raw_roots.len(), 4 * VOCAB);
+    assert_eq!(raw_prior.len(), MAX_ROWS * (VOCAB - 1) * 8);
+    let roots: Vec<Roots> = raw_roots.chunks_exact(4)
+        .map(|x| [x[0],x[1],x[2],x[3]]).collect();
+    let index: Vec<ArchivedRow> = std::str::from_utf8(&index)?.lines()
+        .map(serde_json::from_str).collect::<Result<_,_>>()?;
+    assert_eq!(index.len(), MAX_ROWS);
+    let mut offsets = BTreeMap::<&str, usize>::new();
+    let mut eos = 0;
+    let mut rows = Vec::with_capacity(MAX_ROWS);
+    for (meta, bytes) in index.iter().zip(raw_prior.chunks_exact((VOCAB - 1) * 8)) {
+        assert_eq!(meta.split, "fit");
+        assert_eq!(meta.prefix_sha256.len(),64);
+        assert!(meta.prefix_sha256.bytes().all(|b| b.is_ascii_hexdigit()));
+        let next = offsets.entry(&meta.id).or_default();
+        assert_eq!(meta.offset, *next);
+        *next += 1;
+        eos += usize::from(meta.target == 1);
+        let mut priors = Vec::with_capacity(VOCAB);
+        priors.push(0);
+        for word in bytes.chunks_exact(8) {
+            priors.push(u64::from_le_bytes(word.try_into()?));
+        }
+        let mut winner = 1usize;
+        for i in 2..VOCAB {
+            if priors[i] > priors[winner] { winner = i; }
+        }
+        assert_eq!(winner, usize::from(meta.prior_winner));
+        assert_eq!(priors[winner], meta.prior_winner_mass_q48);
+        assert_eq!(priors[1..].iter().filter(|&&p|p==priors[winner]).count(), meta.prior_ties);
+        rows.push(Row { carry:meta.carry, target:meta.target, priors });
+    }
+    assert_eq!(offsets.len(),8);
+    assert_eq!(eos,8);
+    checked_roster(&roots,&rows);
+    let bound_json = |b: &Bound| serde_json::json!({
+        "row":b.row,"case_id":index[b.row].id,"offset":index[b.row].offset,
+        "prefix_sha256":index[b.row].prefix_sha256,"target":rows[b.row].target,
+        "rival":b.rival,"minimum":b.minimum,"terms":b.terms,"box_max":ceiling(&b.terms)
+    });
+    let result = match solve(&roots, &rows) {
+        Outcome::Witness(bank) => {
+            let ids = winners(&roots,&rows,&bank);
+            serde_json::json!({"status":"WITNESS","words":bank.as_slice(),"winners":ids})
+        }
+        Outcome::Impossible { first, opposite } => serde_json::json!({
+            "status":"IMPOSSIBLE_FIXED_STATE","first":bound_json(&first),
+            "opposite":opposite.as_ref().map(bound_json)
+        }),
+        Outcome::Inconclusive => serde_json::json!({"status":"INCONCLUSIVE","max_passes":MAX_PASSES})
+    };
+    println!("{}", serde_json::json!({
+        "schema":"d85-joint-4420-masked-certificate-v1",
+        "artifact_sha256":PRIOR_ARTIFACT,"tokenizer_sha256":PRIOR_TOKENIZER,
+        "prior_manifest_sha256":PRIOR_MANIFEST,"rows":rows.len(),"eos_targets":eos,
+        "comparisons":rows.len()*(VOCAB-2),"verdict":result,
+        "scope":"canonical original IDs; unchanged prior and base carry; one shared signed bank; no autonomous generation"
+    }));
+    Ok(())
+}
