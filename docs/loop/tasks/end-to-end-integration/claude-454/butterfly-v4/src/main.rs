@@ -3070,15 +3070,300 @@ fn cmd_lookback_e1(args: &[String]) -> Res<()> {
     Ok(())
 }
 
+/// The reply to `prefix` through the trainer's own free-run function, written the way the chat
+/// client writes `emitted` in its trace: the reply tokens, then the end token when the reply
+/// ended by itself. A start token ends the reply and is its last entry in both.
+fn reply_ids_emitted(
+    prepared: &ButterflyV4Prepared,
+    prefix: &[u16],
+    cap: usize,
+) -> Res<(Vec<u16>, bool)> {
+    let (mut emitted, ended) = generate_unwrapped_cpu(prepared, prefix, EOS_ID, cap)?;
+    if ended {
+        emitted.push(EOS_ID);
+    }
+    Ok((emitted, ended))
+}
+
+/// One reply for the prefix a chat-client trace recorded, through `generate_unwrapped_cpu`
+/// (the function the told-fact count is scored with), compared with the trace's `emitted`.
+/// `--zero-lookback` sets the look-back table to zero in memory first; the comparison then
+/// says whether the trained table reaches this reply.
+fn cmd_reply_ids(args: &[String]) -> Res<()> {
+    let model_path = PathBuf::from(flag_val(args, "--model")?);
+    let model_sha = opt_flag(args, "--model-sha256");
+    let trace_path = PathBuf::from(flag_val(args, "--trace")?);
+    let out_path = opt_flag(args, "--out").map(PathBuf::from);
+    let zero = has_flag(args, "--zero-lookback");
+
+    let raw = read_and_pin(&model_path, model_sha.as_deref(), "model")?;
+    let model_sha_got = sha256_hex(&raw);
+    let mut model = ButterflyV4Model::from_bytes(&raw).map_err(|e| e.to_string())?;
+    let has_table = model.has_lookback();
+    if zero {
+        if !has_table {
+            return Err("--zero-lookback: this model has no look-back table".to_owned());
+        }
+        model.lookback_emb.fill(0);
+    }
+    let prepared = ButterflyV4Prepared::from_model(&model).map_err(|e| e.to_string())?;
+
+    let trace_raw =
+        fs::read(&trace_path).map_err(|e| format!("read {}: {e}", trace_path.display()))?;
+    let trace: Value = serde_json::from_slice(&trace_raw).map_err(|e| format!("trace: {e}"))?;
+    let ids = |key: &str| -> Res<Vec<u16>> {
+        trace[key]
+            .as_array()
+            .ok_or_else(|| format!("trace has no `{key}` array"))?
+            .iter()
+            .map(|v| {
+                v.as_u64()
+                    .and_then(|n| u16::try_from(n).ok())
+                    .ok_or_else(|| format!("trace `{key}` holds a value that is not a token id"))
+            })
+            .collect()
+    };
+    let prefix = ids("prefix")?;
+    let trace_emitted = ids("emitted")?;
+    if prefix.is_empty() {
+        return Err("trace prefix is empty".to_owned());
+    }
+    let cap = trace["max_tokens"]
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .ok_or("trace has no `max_tokens`")?;
+    if trace["checkpoint_sha256"].as_str() != Some(model_sha_got.as_str()) {
+        return Err(format!(
+            "the trace was made with another model file (trace {}, this file {model_sha_got})",
+            trace["checkpoint_sha256"]
+        ));
+    }
+
+    let (emitted, ended) = reply_ids_emitted(&prepared, &prefix, cap)?;
+    let report = json!({
+        "schema": "uor-r4.butterfly-v4.reply-ids/1",
+        "model_sha256": model_sha_got,
+        "lookback_table": has_table,
+        "lookback_zeroed": zero,
+        "cap": cap,
+        "prefix_tokens": prefix.len(),
+        "emitted": emitted,
+        "ended_by_itself": ended,
+        "trace_emitted": trace_emitted,
+        "equal_to_trace": emitted == trace_emitted,
+    });
+    let text = serde_json::to_string(&report).map_err(|e| e.to_string())?;
+    println!("{text}");
+    if let Some(p) = out_path {
+        fs::write(&p, format!("{text}\n")).map_err(|e| format!("write {}: {e}", p.display()))?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Host check for the look-back read (`claude-454` ORDER, plan step 4)
+// ---------------------------------------------------------------------------
+
+const TOY_KEY: [u16; 2] = [10, 11];
+const TOY_VALUE_BASE: u16 = 100;
+const TOY_FILLER_BASE: u16 = 300;
+const TOY_FILLER_KINDS: u64 = 32;
+
+/// A toy conversation: a start token, a two-token key, a value, `fillers` filler tokens, the
+/// key again, then the value. Keys, values and fillers are disjoint token sets, so the only
+/// earlier occurrence of the key is the one the value followed.
+fn toy_conversation(counter: &mut u64, fillers: usize, values: u16) -> Vec<u16> {
+    let mut draw = |n: u64| {
+        *counter += 1;
+        splitmix64(*counter) % n
+    };
+    let value = TOY_VALUE_BASE + draw(u64::from(values)) as u16;
+    let mut t = vec![0u16, TOY_KEY[0], TOY_KEY[1], value];
+    for _ in 0..fillers {
+        t.push(TOY_FILLER_BASE + draw(TOY_FILLER_KINDS) as u16);
+    }
+    t.extend([TOY_KEY[0], TOY_KEY[1], value]);
+    t
+}
+
+/// Fresh toy conversations scored through the serving session: the prompt is every token but
+/// the last, and the reply's first token is right when it is the value.
+fn toy_score(
+    model: &ButterflyV4Model,
+    count: usize,
+    fillers: usize,
+    values: u16,
+    seed: u64,
+) -> Res<u64> {
+    let prepared = ButterflyV4Prepared::from_model(model).map_err(|e| e.to_string())?;
+    let mut counter = seed;
+    let mut right = 0u64;
+    for _ in 0..count {
+        let toks = toy_conversation(&mut counter, fillers, values);
+        let (value, prompt) = toks.split_last().ok_or("empty toy conversation")?;
+        let mut session = prepared.new_session();
+        let mut next = 0u16;
+        for &t in prompt {
+            next = prepared.step_greedy(t, &mut session).map_err(|e| e.to_string())?;
+        }
+        right += u64::from(next == *value);
+    }
+    Ok(right)
+}
+
+/// Train one tiny model on toy conversations on the CPU, supervising the value position only.
+#[allow(clippy::too_many_arguments)]
+fn toy_train(
+    cfg: ButterflyV4Config,
+    with_table: bool,
+    steps: usize,
+    batch: usize,
+    lr_q8: i32,
+    fillers: usize,
+    values: u16,
+    seed: u64,
+) -> Res<(ButterflyV4Model, u64, u64)> {
+    use uor_r4_native_vector::butterfly_rotor_v4::{ButterflyV4AdamState, ButterflyV4Grad};
+    let mut model = ButterflyV4Model::new(cfg).map_err(|e| e.to_string())?;
+    if with_table {
+        model.enable_lookback().map_err(|e| e.to_string())?;
+    }
+    let mut adam = ButterflyV4AdamState::zeros_for(&model);
+    let mut grad = ButterflyV4Grad::zeros_for(&model);
+    let mut counter = seed;
+    let (mut first_loss, mut last_loss) = (0u64, 0u64);
+    for step in 0..steps {
+        grad.zero_out();
+        let (mut loss, mut supervised) = (0u64, 0u64);
+        for _ in 0..batch {
+            let toks = toy_conversation(&mut counter, fillers, values);
+            let mut mask = vec![0u8; toks.len()];
+            mask[toks.len() - 1] = 1;
+            let (l, s) = model
+                .accumulate_sequence_grad(&toks, &mask, &mut grad)
+                .map_err(|e| e.to_string())?;
+            loss += l;
+            supervised += s;
+        }
+        if supervised != batch as u64 {
+            return Err(format!(
+                "the toy mask supervised {supervised} positions in a batch of {batch}, not one each"
+            ));
+        }
+        model.apply_adamw_step(&grad, &mut adam, lr_q8, 20, 16, true, true, step as u64);
+        if step == 0 {
+            first_loss = loss;
+        }
+        last_loss = loss;
+    }
+    Ok((model, first_loss, last_loss))
+}
+
+/// Host check: two tiny models from one seed, one with the look-back table and one without,
+/// trained on the same toy conversations and scored through the serving session. It tells a
+/// wiring fault (the table arm cannot learn a task the read alone answers) from a model that
+/// does not learn to use the read on real text. It claims nothing about real text.
+fn cmd_host_check(args: &[String]) -> Res<()> {
+    let count = |key: &str, default: usize| -> Res<usize> {
+        match opt_flag(args, key) {
+            Some(s) => s.parse().map_err(|_| format!("{key}: not a count: {s}")),
+            None => Ok(default),
+        }
+    };
+    let dim = count("--dim", 64)?;
+    let layers = count("--layers", 2)?;
+    let steps = count("--steps", 400)?;
+    let batch = count("--batch", 16)?;
+    let fillers = count("--fillers", 40)?;
+    let values = u16::try_from(count("--values", 64)?).map_err(|_| "--values too large")?;
+    let scored = count("--scored", 256)?;
+    let lr_q8 = i32::try_from(count("--lr-q8", 8192)?).map_err(|_| "--lr-q8 too large")?;
+    let seed = count("--seed", 20_261_130)? as u64;
+    let out_path = opt_flag(args, "--out").map(PathBuf::from);
+    if values == 0 || usize::from(values) > usize::from(TOY_FILLER_BASE - TOY_VALUE_BASE) {
+        return Err("--values must be 1..=200".to_owned());
+    }
+    let cfg = ButterflyV4Config {
+        vocab: HIER_VOCAB,
+        dim,
+        layers,
+        reglu_branches: 2,
+        pkm_heads: 4,
+        pkm_sub_keys: 4,
+        loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
+        seed,
+    };
+    let score_seed = seed ^ 0x5eed_5c0e;
+
+    let t0 = Instant::now();
+    let arm = |with_table: bool| -> Res<(ButterflyV4Model, Value)> {
+        let (model, first, last) =
+            toy_train(cfg, with_table, steps, batch, lr_q8, fillers, values, seed)?;
+        let right = toy_score(&model, scored, fillers, values, score_seed)?;
+        let row = json!({
+            "lookback_table": with_table,
+            "loss_first_step": first,
+            "loss_last_step": last,
+            "right": right,
+            "scored": scored,
+        });
+        Ok((model, row))
+    };
+    let (_, without) = arm(false)?;
+    let (mut with_model, with) = arm(true)?;
+    let table_nonzero = with_model.lookback_emb.iter().filter(|&&v| v != 0).count();
+    with_model.lookback_emb.fill(0);
+    let zeroed_right = toy_score(&with_model, scored, fillers, values, score_seed)?;
+
+    let with_right = with["right"].as_u64().unwrap_or(0);
+    let without_right = without["right"].as_u64().unwrap_or(0);
+    let n = scored as u64;
+    // Fixed before reading: the table arm must get 9 in 10 right, and lose it with the table zeroed.
+    let reading = if with_right * 10 < n * 9 {
+        "TABLE_ARM_DID_NOT_LEARN"
+    } else if zeroed_right * 2 >= n {
+        "LEARNED_WITHOUT_THE_TABLE"
+    } else {
+        "READ_USED"
+    };
+    let report = json!({
+        "schema": "uor-r4.butterfly-v4.lookback-host-check/1",
+        "toy": {
+            "key": TOY_KEY, "values": values, "fillers": fillers,
+            "filler_kinds": TOY_FILLER_KINDS, "tokens": fillers + 7,
+        },
+        "config": {
+            "dim": dim, "layers": layers, "reglu_branches": 2, "pkm_heads": 4, "pkm_sub_keys": 4,
+            "steps": steps, "batch": batch, "lr_q8": lr_q8, "seed": seed,
+        },
+        "chance_right_of_scored": n / u64::from(values),
+        "without_table": without,
+        "with_table": with,
+        "with_table_values_nonzero": table_nonzero,
+        "with_table_then_zeroed_right": zeroed_right,
+        "no_table_arm_right": without_right,
+        "reading": reading,
+        "seconds": t0.elapsed().as_secs(),
+    });
+    let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+    println!("{text}");
+    if let Some(p) = out_path {
+        fs::write(&p, format!("{text}\n")).map_err(|e| format!("write {}: {e}", p.display()))?;
+    }
+    Ok(())
+}
+
 fn main() -> Res<()> {
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
-        return Err("usage: butterfly-v4 <finite|train-int|bench-cpu|lookback-count|lookback-e1> ...".to_owned());
+        return Err("usage: butterfly-v4 <finite|train-int|bench-cpu|lookback-count|lookback-e1|reply-ids|host-check> ...".to_owned());
     }
     match args[1].as_str() {
         "bench-cpu" => cmd_bench_cpu(&args[2..]),
         "lookback-count" => cmd_lookback_count(&args[2..]),
         "lookback-e1" => cmd_lookback_e1(&args[2..]),
+        "reply-ids" => cmd_reply_ids(&args[2..]),
+        "host-check" => cmd_host_check(&args[2..]),
         #[cfg(feature = "cuda")]
         "finite" => cmd_finite(&args[2..]),
         #[cfg(feature = "cuda")]
@@ -3237,6 +3522,64 @@ mod tests {
         let gflat = FlatV4AdamWBuffers::pack_grad(&model, &grad);
         assert_eq!(gflat.len(), model.param_count());
         assert_eq!(gflat[plain_flat.weights.len() + 7], -3);
+    }
+
+    #[test]
+    fn reply_ids_follow_the_chat_client_loop_and_the_toy_reads_its_value() {
+        let cfg = ButterflyV4Config {
+            vocab: HIER_VOCAB,
+            dim: 32,
+            layers: 1,
+            reglu_branches: 2,
+            pkm_heads: 4,
+            pkm_sub_keys: 4,
+            loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
+            seed: 11,
+        };
+        let mut model = ButterflyV4Model::new(cfg).unwrap();
+        model.enable_lookback().unwrap();
+        for (i, v) in model.lookback_emb.iter_mut().enumerate() {
+            *v = ((i * 37) % 2001) as i16 - 1000;
+        }
+        let prepared = ButterflyV4Prepared::from_model(&model).unwrap();
+        // The chat client's loop (`uor-chat-butterfly-v4.rs`, `reply` and `decode_greedy`),
+        // written out again: `emitted` is the reply, then the token that ended it if one did.
+        let client = |prefix: &[u16], cap: usize| -> Vec<u16> {
+            let (&last, head) = prefix.split_last().unwrap();
+            let mut s = prepared.new_session();
+            for &id in head {
+                prepared.step_greedy(id, &mut s).unwrap();
+            }
+            let mut next = prepared.step_greedy(last, &mut s).unwrap();
+            let mut out = Vec::new();
+            for _ in 0..cap {
+                out.push(next);
+                if next == EOS_ID || next == 0 {
+                    return out;
+                }
+                next = prepared.step_greedy(next, &mut s).unwrap();
+            }
+            out
+        };
+        let mut counter = 5u64;
+        for cap in [1usize, 5, 48] {
+            let prefix = toy_conversation(&mut counter, 12, 8);
+            let (emitted, ended) = reply_ids_emitted(&prepared, &prefix, cap).unwrap();
+            assert_eq!(emitted, client(&prefix, cap));
+            assert_eq!(ended, emitted.last() == Some(&EOS_ID));
+            assert!(emitted.len() <= cap + usize::from(ended));
+        }
+
+        // The toy's last read is the value, at matched length two, and nothing else reads it.
+        let toks = toy_conversation(&mut counter, 40, 64);
+        assert_eq!(toks.len(), 47);
+        let value = toks[3];
+        assert_eq!(toks[46], value);
+        let mut look = ConversationLookback::new();
+        let reads: Vec<_> = toks[..46].iter().map(|&t| look.observe(t)).collect();
+        let last = reads[45].expect("the key occurred before");
+        assert_eq!((last.token, last.order), (value, 2));
+        assert!(reads[..45].iter().flatten().all(|r| r.token != value));
     }
 
     #[test]
