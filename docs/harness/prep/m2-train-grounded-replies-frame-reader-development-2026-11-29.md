@@ -40,13 +40,13 @@ What this sheet does not claim, whatever the result:
 
 ## Steps
 
-One script on wick, `~/work/claude/c451/dev1-run.sh`, SHA-256 `0b9dd5ee083401b4c3e6adda392c8a50eeaaead5ab456648dc104034f5b89b0c` (laptop copy `local/c451/dev1-run.sh`). It writes a new folder `runs/dev1` and refuses an existing one. An interrupt stops its sampler and gives the lock back.
+One script on wick, `~/work/claude/c451/dev1-run.sh`, SHA-256 `b22278c5140847c97dcd5a4c7bddf92f408e375a8b0c1e9d9ec9e830406ad270` (laptop copy `local/c451/dev1-run.sh`). It writes a new folder `runs/dev1` and refuses an existing one. Any exit, an interrupt included, stops its sampler and gives the lock back; the sampler does not hold the lock.
 
 1. **Pins.** 18 files by SHA-256; one difference stops the run.
 2. **Host, from the artifact file.** `question-reader-d11 trunk-key` writes its trunk tables. The reader is cut from the file by the header's own lengths and must be C's bytes; the three tables must equal the saved key's. The asked turns of each panel are counted; one under 16 stops the run.
 3. **CUDA TRAIN.** `reader-gpu-train` for C (window `192`) and N (window `16`), against the host files. The command itself fixes the choices `- 1 - pair open precise,across` of `reader-save` (its doc comment, `conjunction-probe.rs` line 2940); `inorder` is its in-order TRAIN, the default; the last argument gives the key set. So the arguments here are those of the save. Each command trains on the GPU three times: the file, a second run, and a control that writes replies last first.
 4. **CUDA reads**, for each of the eight panels: the artifact's host-served words (`question-reader-d11 words`); `reader-gpu` for C on the reader and tables of step 2; `reader-gpu` for N on its file.
-5. **Grades of `dev-e`**, host, by the registered instrument: C, C with pairs swapped, the two controls' replies taken from C's `dev-e` report, and N.
+5. **Grades of `dev-e`**, host, by the registered instrument: C, C with pairs swapped, the two controls' replies taken from C's `dev-e` report, and N. A report that does not hold `256` replies is not graded, so a control with no replies cannot pass as `0` pairs.
 
 Steps 3 and 4 hold the labs' GPU lock. Before each kernel command the script requires no compute process but the owner's server and `8,000` MiB free; otherwise that command is not run and the line names it. A failed command is logged and the run goes on.
 
@@ -55,7 +55,7 @@ Steps 3 and 4 hold the labs' GPU lock. Before each kernel command the script req
 PASS, all of:
 
 - **(a) TRAIN.** For C and for N: `equal` true; the GPU's bytes are the host file; the same on a second run; the control's bytes differ.
-- **(b) C's reads, each of eight panels.** `equal` true; `0` prompts read on the GPU that differ; the report's reader is C; the host words and the kernel's words both hash to the artifact's served words; kernel exact, host exact and artifact exact are one number, the Expected one. The report's `trunk_keys` says: forms keyed by one trunk frame; the reply so far keyed by a trunk frame and not coded an id; tail, pointer word, pointer stand and pair coded; `5` tables turned in the table control.
+- **(b) C's reads, each of eight panels.** `equal` true; `0` prompts read on the GPU that differ; the report's reader is C; the host words and the kernel's words both hash to the artifact's served words; kernel exact, host exact and artifact exact are one number, the Expected one. The report's `trunk_keys` says: forms keyed by one trunk frame and not by a trunk code a kept id; the reply so far keyed by a trunk frame and not coded an id; tail, pointer word, pointer stand and pair coded; `5` tables turned in the table control.
 - **(c)** C on `m2-reply512` at `256` or more.
 - **(d)** C on `dev-e`, graded: `52` pairs and `104` rows or more.
 - **(e) Controls on `dev-e`, graded,** each under `13` of `128` pairs: tables turned, step table alone turned, N, and C with pairs swapped.
@@ -97,7 +97,7 @@ Outcomes other than PASS:
 
 ## Stop rule
 
-One pass. A *tooling stop* is an outcome that is not a reading of a reader: a pin that differs, an asked turn under 16, a kernel command not run because the card was busy or short of free memory, a command that exits non-zero for a reason outside the reader, a report or field that is missing, or `trunk_keys` not as bar (b) writes it. A tooling stop gives no count for the rows it touches. It may be repaired without changing source, readers or panels, and the whole script run once more in a new folder `runs/dev1b`. That is the only rerun: a second tooling stop ends this sheet. Every run and its outcome is recorded. A change to source, a reader, the panel set or the bar needs a new sheet.
+One pass. A *tooling stop* is an outcome that is not a reading of a reader: a pin that differs, an asked turn under 16, a kernel command not run because the card was busy or short of free memory, a command that exits non-zero for a reason outside the reader, a report or field that is missing, a grade not run because its report does not hold 256 replies, or `trunk_keys` not as bar (b) writes it. A tooling stop gives no count for the rows it touches. It may be repaired without changing source, readers or panels, and the whole script run once more in a new folder `runs/dev1b`. That is the only rerun: a second tooling stop ends this sheet. Every run and its outcome is recorded. A change to source, a reader, the panel set or the bar needs a new sheet.
 
 What each outcome unlocks:
 
@@ -116,6 +116,28 @@ What changed after read 1:
 - A tooling stop is defined and capped at one rerun.
 - The script (new SHA-256 above) names the skipped command, frees the lock on an interrupt, and prints the key flags, the tables turned and each control's differing prompts.
 
-**Read 2.** Pending.
+**Read 2** (another fresh-context reader, not the author, at `3d1722e01c82`): FIT, no blocker. It checked the source ranges above and found the blocker of read 1 cleared: the four code tables are filled on the host and looked up, never worked out from `steps`; the frame control turns `steps` alone; the `trunk_keys` fields exist with the meaning given here; five tables is the right count. Four notes, three written in after the read:
 
-TEST FITNESS: PENDING - read 1 NOT FIT, repaired; read 2 pending.
+- A control report with no replies would grade as `0` pairs and pass (e) on an empty read. The script now grades only a report of 256 replies; step 5 and the stop rule say so.
+- The sampler inherited the lock's file descriptor. It is now started without it, and the script frees the lock on any exit.
+- Bar (b) now also requires that forms are not keyed by a trunk code a kept id; the script prints that flag.
+- On a terminate signal the trap runs after the kernel command in hand ends. That is the wanted order for the lock.
+
+These three changes add stops and take none away, so the script read (`0b9dd5ee0834…`) and the script run (`b22278c51408…`) differ only in being stricter. The exit trap and the grade guard were tried on wick with a throwaway lock and with the host `dev-e` report.
+
+What read 2 did not check, by its own list: the report fields outside the two source ranges it was given, the panel JSON shape, and how the kernel itself works out a frame (it read the host mirror). The first two I read in the source and tried on the host: probe 2 graded a host report through the same instrument, and the asked-turn count read all eight panels. The third is what bar (b)'s `equal` tests: the kernel's words against the host's, prompt for prompt.
+
+## Pre-run review (the author, claude, 29 Nov 2026)
+
+Passed:
+
+- **Chain.** M2's headline is complete correct replies on one accepted saved model; today that is reader A, keyed by token id. `claude-447` closed before its gate G1: a reader with no token-id key, in a D11 artifact behind its own trunk, read on a fresh draw with a frame control and a no-memory control. This sheet is ORDER step 3 of `claude-451`: the kernels and the three controls on development panels, before a panel is drawn. The host probes before it are in PROBE.md. L-007, L-009 and L-010 are the lessons it answers to: the reads are compared word for word before any count is believed, the reader is read from the artifact's own bytes, and the no-memory control trains.
+- **Tools and inputs.** Binaries, readers, the artifact, the key, TRAIN and eight panels are on wick and pinned in the script; each pin was checked when it was written and the script checks all 18 again. The discrete suite passed at this source with real nvcc (`613` passed, `0` failed). Nothing is built in the run.
+- **Unlocks.** Written under the bar and the stop rule.
+- **Fitness.** Read 2, with its notes written in.
+- **Compute.** wick is Casey's own 4090: no rental, no lease, no pod. The run holds the labs' lock for its kernel commands, and runs none of them beside a compute process other than the owner's own server or with under `8,000` MiB free. `14,766` MiB were free when this was written.
+- No milestone number moves.
+
+No other lab has read this sheet.
+
+TEST FITNESS: FIT - read 2, a fresh-context reader that is not the author (same lab, claude), with notes and no blocker; read 1 was NOT_FIT and its blocker is fixed above. No other lab has read this sheet.
