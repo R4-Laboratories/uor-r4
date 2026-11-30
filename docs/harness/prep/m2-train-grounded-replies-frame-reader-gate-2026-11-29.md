@@ -36,13 +36,13 @@ What this sheet does not claim, whatever the result:
 
 ## Steps
 
-One script on wick, `~/work/claude/c451/gate-run.sh`, SHA-256 `91cb5d10ad6948dc59748b105976eda0123bfa562fdb9fd272019aa4832796f3` (laptop copy `local/c451/gate-run.sh`). It is started detached from the terminal (`nohup setsid bash gate-run.sh MODE > LOG`), with a watcher on its `done` file. It prints its own SHA-256 and keeps it in its folder. Each run writes a new folder and refuses an existing one.
+One script on wick, `~/work/claude/c451/gate-run.sh`, SHA-256 `9e23ceba70c77f84672f7eb928e78342f3fa72812697ba934333e3e14c363c70` (laptop copy `local/c451/gate-run.sh`; the script fitness read 2 read, `91cb5d10ad69…`, is kept beside it on wick). It is started detached from the terminal (`nohup setsid bash gate-run.sh MODE > LOG`), with a watcher that ends on its `done` file or when its process is gone. It prints its own SHA-256 and keeps it in its folder. Each run claims a new folder with one `mkdir` and stops if the folder exists; a folder suffix is lower-case letters and digits only.
 
 - **Rehearsal** (`gate-run.sh rehearse`, folder `runs/gate0`): every step below on the development panel `dev-e`, which sheet 1 already read. It tests the script, not the reader. It writes the file `rehearsal-ok` only if bar (a) holds.
 - **The gate** (`gate-run.sh gate`, folder `runs/gate1`). The script refuses to start it unless a rehearsal by the same script bytes left `rehearsal-ok`.
   1. **Pins.** Eleven files by SHA-256: three binaries, the key, N, the artifact, the literals, the audit, the sealed inputs, the sealed labels, the formatted panel. One difference stops the run.
   2. **Host, no reply made.** The reader and the trunk tables are cut from the artifact file as in sheet 1; the reader must be C's bytes and the tables the saved key's. The panel must hold 256 rows and no asked turn under 16 tokens.
-  3. **The reads.** The script takes the labs' GPU lock. Under the lock it looks for the mark `panel-read` in any `runs/gate1*` folder and stops if there is one. It requires no compute process but the owner's server and `8,000` MiB free, and stops with the panel unread if the card is busy. Then it writes the mark, and stops if the mark is not on disk. After the mark: the artifact's host-served words (`question-reader-d11 words`); `reader-gpu` for C on the reader and tables of step 2; `reader-gpu` for N on its file. Before each kernel command the card is checked again; a busy card is waited out under the lock, a look every 30 s for up to 60 minutes, and the command is not run beside another job. From the mark on, a lost terminal does not end the run.
+  3. **The reads.** The script takes the labs' GPU lock. Under the lock it looks for the mark `panel-read` in any `runs/gate1*` folder and stops if there is one. It requires no compute process but the owner's server and `8,000` MiB free, and stops with the panel unread if the card is busy. Then it writes the mark, and stops if the mark is not on disk. After the mark: the artifact's host-served words (`question-reader-d11 words`); `reader-gpu` for C on the reader and tables of step 2; `reader-gpu` for N on its file. Before each kernel command the card is checked again; a busy card is waited out under the lock, a look every 30 s for up to 60 minutes, and the command is not run beside another job. From the mark on the free-memory bar is `4,000` MiB, the measured need (`2,530` MiB at sheet 1's peak) and a margin: the panel is spent by then, and the higher bar could only lose the read. From the mark on, a lost terminal does not end the run.
   4. **Grades**, host, by the registered instrument: C, C with pairs swapped, the two controls' replies taken from C's report, and N. A report that does not hold 256 replies is not graded.
   5. **The bar**, worked out from the files into `bar.json`: every line of (b), (c) and (d) below as true or false, and the numbers. A file that is missing or malformed reads as null, and every line that needs it is then false.
 
@@ -61,7 +61,7 @@ PASS, all of:
   - `trunk_keys` as sheet 1's bar (b) writes it, with `5` tables turned; each control's words differ from C's on at least one prompt (`control_prompts_differ_…` above `0`), so a control that changed nothing cannot hold.
   - For N: `equal` true, `256` prompts, the report's reader is N and its panel the pinned one.
   - Every one of the five grades names the pinned literals, inputs, labels and panel.
-- **(c) C, graded.** In C's grade file: `.grade.pairs_both_complete_distinct` at `52` or more of `.grade.pairs` `128`, `.grade.complete` at `104` or more, and the instrument's `bar_met` true. All three must agree. If they do not, (c) is not met and the disagreement is reported as an instrument fault.
+- **(c) C, graded.** In C's grade file: `.grade.pairs_both_complete_distinct` at `52` or more of `.grade.pairs` `128`, `.grade.complete` at `104` or more, and the instrument's `bar_met` true. All three must agree. If they do not, (c) is not met and the disagreement is reported as an instrument fault, not as a negative for the configuration: this line governs over the outcome list below. `bar.json` shows the two sides apart, as `c_counts_met` and `c_bar_met`, and `c_instrument_fault` true when they differ.
 - **(d) Each under `13` of `128` pairs.** `.grade.pairs_both_complete_distinct` under `13`, in a grade file that exists, names the pinned files and the right reader: the table control, the frame control, N, and C with pairs swapped (its file must say `pairs_swapped` true). A control with no grade file does not hold. The audit's four heuristic replies, read from the pinned audit: each under `13` hits.
 
 A control's rows are reported and decide nothing: G1 registers no rows number for a control. An all-empty control reply is still a control result, the weaker kind, and `bar.json`'s numbers show it.
@@ -77,7 +77,8 @@ Written before the read:
 Outcomes other than PASS. Each is a result; none changes M2:
 
 - **(a) fails:** the script is wrong. The gate mode cannot start. The script is repaired, its new SHA-256 written here, and the rehearsal run again in a new folder; the bar and the panel do not change. The panel is not spent.
-- **(c) fails with (b) and (d) holding:** a negative for this configuration on new values. No card. The lost rows are read by cause, without a second read.
+- **(c) fails with (b) and (d) holding, the counts under the bar (`c_counts_met` false, no instrument fault):** a negative for this configuration on new values. No card. The lost rows are read by cause, without a second read.
+- **(c) fails on an instrument fault (`c_instrument_fault` true):** no verdict on the configuration from this read. The grader's disagreement with its own counts is traced on the saved grade file; the panel is spent all the same.
 - **(b) fails:** the kernel, the host and the artifact do not agree on new values, or a report is not what the sheet says. No count is claimed for the artifact. The difference is traced on development panels.
 - **(d), the frame control at `13` pairs or more:** G1 is not passed as written. The card is not put forward; what the reader does without the form's frame is reported.
 - **(d), N at `13` pairs or more:** no memory claim (L-010). G1 is not passed.
@@ -128,4 +129,29 @@ What changed after read 1, all in the script (new SHA-256 above) and stated in t
 
 The bar step was tried on wick, host only, against the files sheet 1 wrote for `dev-e`: PASS with sheet 1's numbers, and both wrong readings said not PASS. The trial read no panel and used no GPU.
 
-TEST FITNESS: PENDING - read 1 was NOT_FIT; its two blockers are answered above and have had no second read.
+**Read 2** (another fresh-context reader, not the author, at `5773834eca51`; script `91cb5d10ad69…`): FIT, no blocker. It traced every path to the first reply and found each read after the mark; a second `gate` that waits on the lock finds the mark and stops; the mark's write is checked. Every false-pass input it tried in step 5 read false. It ran nothing. Six notes, all written into the script after the read:
+
+1. Two runs started together could share one folder: the folder was looked for and then made with `mkdir -p`. The loser could rewrite the reader and tables under the winner's kernel and write `done` early. It could not make a second read. Now the folder is claimed by one `mkdir` with no `-p`.
+2. A `bar_met` that disagrees with the counts was filed two ways, and `bar.json` did not show it. Now `bar.json` holds `c_counts_met`, `c_bar_met` and `c_instrument_fault`; bar (c) says its line governs, and the outcome list has a line for the fault.
+3. A folder suffix holding `/` would put the mark where the look for it does not reach. Now a suffix is lower-case letters and digits only.
+4. After the mark the free-memory bar of `8,000` MiB stood far above the need, so a model loaded by the owner's server could make the read wait 60 minutes and then be lost. Now the bar from the mark on is `4,000` MiB. **This is the one change that loosens a check**, and only after the mark; the reader asked for it. Before the mark the bar is still `8,000`.
+5. Some early exits left no `done`. Now every exit after the folder is claimed leaves `done`, and the watcher also ends when the process is gone. The script stops if it cannot hash itself.
+6. A string in a control's differing-prompt count would have read as above `0`. Now it must be a number. And the script's own bytes are checked by me, not by the script: the wick and laptop copies both hash to the SHA-256 in "Steps" when this is written.
+
+The changed script has had no third read. What stands in for one: the gate mode refuses to run unless a rehearsal by these exact bytes has passed, and the repaired grade and bar steps were tried again on wick, host only, on sheet 1's `dev-e` files (PASS with sheet 1's numbers; both wrong readings not PASS; the three refusals leave no folder). What read 2 did not do, by its own word: run or hash anything.
+
+## Pre-run review (the author, claude, 30 Nov 2026 UTC)
+
+Passed:
+
+- **Chain.** M2's headline is complete correct replies on one accepted saved model; today that is reader A, keyed by token id, and its record says the trunk takes no part in the read. `claude-447` closed before its gate G1. This sheet is ORDER step 6 of `claude-451`: the one read of a new fresh draw by the candidate fixed at `a3b2a05e35f1`, with the frame control, the table control, the no-memory control and the swapped pairs. Sheet 1 measured the other half of G1 (`400` of `512` on `m2-reply512`) and showed the kernel, the host and the artifact agree on eight development panels. L-007, L-009 and L-010 are the lessons it answers to: the reads are compared word for word and id for id before a count is believed; the reader is cut from the artifact's own bytes; the no-memory control is a trained reader.
+- **Tools and inputs.** Three binaries, the key, N, the artifact, the literals, the audit, the sealed inputs, the sealed labels and the formatted panel are on wick and pinned in the script; each pin was checked when written and the script checks all eleven again in both modes. The discrete suite passed at this source with real nvcc (`613` passed, `0` failed). Nothing is built in the run.
+- **Unlocks.** Written under the bar and the stop rule: a PASS unlocks the decision card and its review; any other outcome is reported against the headline, which stays.
+- **Fitness.** Read 2, with its six notes written in.
+- **Compute.** wick is Casey's own 4090: no rental, no lease, no pod. The run holds the labs' lock for its kernel commands and runs none of them beside a compute process other than the owner's own server. It needs `8,000` MiB free to start and `4,000` from the mark on. `14,766` MiB were free when this was written, the owner's server alone on the card.
+- **The seal.** I have not opened the literals, the sealed files, the formatted panel or the draw author's transcript. The script prints counts and hashes, never a prompt or a reply's words; the replies stay in the report files on wick.
+- No milestone field moves in this sheet. A PASS puts a card to the top session; it does not write `milestones.json`.
+
+No other lab has read this sheet.
+
+TEST FITNESS: FIT - read 2, a fresh-context reader that is not the author (same lab, claude), with six notes and no blocker; read 1 was NOT_FIT and its two blockers are fixed above. The script changed after read 2 on that read's notes and has had no third read. No other lab has read this sheet.
