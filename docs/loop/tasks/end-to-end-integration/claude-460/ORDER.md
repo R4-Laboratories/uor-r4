@@ -38,8 +38,9 @@ The lab's readings are marked.
 - **`gate0d-data`**, held-out fact sets in the Gate 0b/0c row format, scored by the existing `gate0b-replay`.
   - Set M: multi-token single dictionary words, in the 16 trained frames.
   - Set W: two-word values, in the trained frames.
-  - Set P: new natural-prose passages and questions, not in the trained frames.
-  - Each set is 32 pairs (64 rows). Its values are disjoint by word from Pool A and Pool B, checked fail-closed.
+  - Set P: new natural-prose passages, questions and reply frames, not in the trained frames.
+  - Each set is 32 pairs (64 rows).
+  - **The lab's reading.** M and W values are disjoint by word from Pool A and Pool B, checked fail-closed. P reuses the 64 Pool B words: they are single tokens never seen in training, so P changes the frame and nothing else.
   - **The lab's reading.** For M and W the metric is the exact reply through EOS. For P, where no reply frame was trained, it is the value-copied diagnostic, reported beside the exact count.
 - **Arms on the held-out sets:** `kv-ptr`, with `nokv` and `kv-ptr-ablated` from claude-459 as the controls.
 - **Instrument checks:** a GPU replay of every scored sequence with 0 diffs, and the M1 laptop's digest on the `kv-ptr` panel run.
