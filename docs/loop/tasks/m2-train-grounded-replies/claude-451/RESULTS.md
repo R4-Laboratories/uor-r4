@@ -140,3 +140,64 @@ PASS by the pre-registered bar, on one draw and one read.
 With sheet 1's `400` of `512` on `m2-reply512`, both counts of gate G1 are met and each control holds. G1 also asks for the decision card approved by the top session; that is [DECISION.md](DECISION.md), put forward and not approved when this is written. **No field of `docs/harness/milestones.json` is changed by this result.** Against M2's headline: the headline stays `512` of `512` for reader A until the card is approved; this reader's count on the same panel is `400`.
 
 Not shown: other wording, a second TRAIN stream or trunk seed, a second draw, another lab's read, the D87 corpus.
+
+## The lost replies in words, and their cause in the trunk's tables (30 Nov 2026 UTC, nothing trained)
+
+The owner asked this session for the actual conversation, the competing explanations, and the result that would end mine, before any run. Everything here is read from saved outputs and the trunk's key tables, but for five typed prompts served on wick's CPU. [claude]
+
+### What reader C says
+
+Row 0 of `m2-reply512`, decoded with the tokenizer (the told turns' empty answers left out):
+
+```
+User: My current job is azure orchard.
+User: I currently live in violet hillside.
+User: What is my current job?
+Reader A (M2's model today):  Your job is azure orchard.
+Reader C:                     Your job is az
+```
+
+The `112` lost replies are ten sentences, each cut the same way, in the job answer and in the home answer: "azure orchard" comes back as "az", "green elm near plateau" as "green", "quiet cedar beside harbor" as "quiet ced", "the green elm rests beside an ivory plateau" as "the green", "the quiet cedar stands beside a blue harbor" as "the quiet ced".
+
+### The cause
+
+- **The trunk's frame rule sees a token only through a 287-way code.** It reads a token's four roots, and each block's 16 roots step it by one of only `6` frames (`trunk_key.rs`, `frame`). So `4,096` tokens have `287` one-token frame codes; the largest class holds `29` tokens and `68` classes hold one. A frame carried over several tokens can reach about `2.1` million states and depends on order, but each token enters it through that code.
+- **The newline shares its code with `26` other tokens:** `ar`, `ure`, ` el`, ` their`, ` each`, ` before`, ` money`, ` snow`, ` hats`, ` balloons`, ` happiness`, ` hurry`, ` wash`, ` pot`, ` bigger`, ` continued`, ` thankful`, ` muff`, ` ber`, ` rh`, `ph`, `ext`, `lace`, `elly`, `izzy` and `Ě`.
+- **Reader C ends a copied value when the token ahead of the copy has the newline's code** (the tail key; `claude-447` traced the row). No key made from this trunk's frames, over any number of tokens, can tell a newline from those pieces at the same place.
+
+| Panel | Lost | Lost, cut right before a token of the newline's class | Kept | Kept, holding such a token |
+|---|---|---|---|---|
+| `m2-reply512` | `112` | `112` | `400` | `0` |
+| `dev-e` | `8` | `8` | `248` | `0` |
+| `m2-fresh256d` (counts only; no word of it was opened) | `8` | `8` | `248` | `0` |
+| `blind-same` | `0` | `0` | `512` | `0` |
+| `third-same` | `0` | `0` | `512` | `0` |
+
+So the `120` of `128` pairs on the fresh draw says that all but one of the draw's literals held none of the 26 pieces. It counts the draw's words, not what the reader can do.
+
+### The check that could have ended this explanation
+
+Written in the session before it ran: C would cut "making big red hats", "painting big red balloons" and "counting all their money" right before `hats`, `balloons` and `their`; "making big red boats" and "painting big red toys" would come back whole; reader A would answer all five whole. None of the five is in any panel.
+
+| Told as the job | Reader A | Reader C |
+|---|---|---|
+| making big red hats | Your job is making big red hats. | Your job is making big red |
+| painting big red balloons | Your job is painting big red balloons. | Your job is painting big red |
+| counting all their money | Your job is counting all their money. | Your job is counting all |
+| making big red boats | Your job is making big red boats. | Your job is making big red boats. |
+| painting big red toys | Your job is painting big red toys. | Your job is painting big red toys. |
+
+It came out as written on all five. The D11 artifact `a8d765df…` serves the same five with `2` equal to the reference and `38` reply ids, as the host reader does. Files, on wick under `~/work/claude/c451/typed/`: panel `8a6120f4d1eecaa23e9de744cb17f302cc11a42d5a36b4ceff8981d6f36ef6ae`, C's replies `0d97877059946ed3202ee1342078a39d97e1c6e0efbebb8cbf933435e2f38382`, A's `950dcc5cfa1b3c956d69e60ea1e95bc7ac8bdb3b16ed0e8befbc8a5bef9491e3`.
+
+The other explanations, and what the record says of each:
+
+- **TRAIN held too few rows that say "go on".** No. TRAIN counted that row right `1,682` times as an end and wrong `60` times (`claude-447`'s trace). The two cases have one key, so more TRAIN cannot part them.
+- **The pointer loses long values.** No. The two typed controls and `1,920` kept replies copy whole, and each of the `128` losses is at a token of the class.
+- **Only three pieces misbehave.** No. `hats`, `balloons` and `their` were in no panel and cut the same way.
+
+### What follows
+
+- **Reader C is not put forward as M2's saved model.** The decision card is withdrawn by its author. No M2 field changes; reader A stays.
+- **This closes the configuration** (every key a one-token frame code of the seed-1 trunk), not frame-keyed reading as a mechanism.
+- **Not known.** Whether six step frames a block is this trunk's design or what M1's training left. Whether reader C uses anything the trunk learned, or only a fixed 287-way code of token ids: every control of this unit turns the tables after TRAIN, which would stop either one. What "one unified model" must ask of the trunk, in a form a reply can show.
+- **Limits.** Served by the reader's own command and the artifact's `words` command on wick's CPU, not through the Studio. One trunk seed. The typed check is five prompts, chosen by me.

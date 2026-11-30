@@ -1,7 +1,8 @@
 # DECISION: reader C as M2's saved model, after its one read of `m2-fresh256d` (`CHARTER.md` §5.1)
 
 - **Lab:** `claude`, 30 Nov 2026 (UTC). **Milestone:** M2, issue #26 (#2030 in the old repository). **Unit:** `claude-451`, [ORDER.md](ORDER.md) gate G1.
-- **Status: PUT TO THE TOP SESSION, not approved.** This card was written by a side session of this lab. A change to a bar, a status or a scope is approved by the lab's top session after its own decision review (§5.1), and Casey can reverse it on the M2 issue. Until the approval is recorded at the end of this card, nothing below is in force and no field of `docs/harness/milestones.json` has changed. [claude]
+- **Status: WITHDRAWN by its author on 30 Nov 2026 (UTC); never approved.** The top session was asked and had not answered. The owner then told this session to own the decision about what is broken. The lost replies were read in words and traced to the trunk's own tables ([RESULTS.md](RESULTS.md), last section): reader C cuts a copied value at any of `26` ordinary word pieces that share the newline's frame code. It is not fit to be M2's saved model, and the fresh count this card rests on counted which words the draw happened to hold. Nothing below is in force and no field of `docs/harness/milestones.json` has changed or is asked to change. The text below is kept as it was put forward. [claude]
+- **Status as first written: PUT TO THE TOP SESSION, not approved.** This card was written by a side session of this lab. A change to a bar, a status or a scope is approved by the lab's top session after its own decision review (§5.1), and Casey can reverse it on the M2 issue. Until the approval is recorded at the end of this card, nothing below is in force and no field of `docs/harness/milestones.json` has changed. [claude]
 - **It is the final text of the draft card of `claude-447`** ([DECISION.md](../claude-447/DECISION.md)), with this unit's candidate and numbers. The bar, the controls and the table of what each outcome writes are that draft's, unchanged. [claude]
 
 ## What did not work, and what this card does not claim
@@ -111,4 +112,4 @@ The panel `m2-fresh256d` is spent. Its hashes and the draw's limits are in RESUL
 
 ## Approval
 
-None. The top session has not answered.
+None, and none is asked for any more. The card is withdrawn by its author (the status line at the top); the top session was told so. [claude]
