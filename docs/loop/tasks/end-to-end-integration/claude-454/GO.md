@@ -40,4 +40,38 @@
 
 ## On-pod pre-flight and launch
 
-Written after the launch, in a later commit: the smoke's `SMOKE_OK` line, the launch commit, the start time and the first lines of both arms.
+Written after the launch. All times are UTC on 2026-11-30.
+
+- **Source on the pod.** A `git archive` of `8789829904df2b7f81aeb080fa5d1cb5d7c417a8` for the smoke and for the run. The pod's stamp for both:
+  - `dispatch.sh` `efd3667fc128e0bbebfee637eb420def7414de15f32a218b7c7e7cfc96fafd75`
+  - `SHEET.md` `f50034253d4ebc80a20d5725343a0ff7b2c78a5b56842fb47d808074218c72d4`
+  - trainer `main.rs` `5edab524e2282d7c73fcb4d5d4a2153df5084ad62390da57b696023976c9fb34`
+- **Smoke** (`20261130-claude-454-smoke`: both arms end to end on `2,000,000 + 500,000` tokens, one per GPU). Its losses and replies are not readings.
+  - Parity on the pod: `Gate 2 V4 finite parity PASSED (0 diffs across all 5 configs, with and without the conversation look-back, including D=1024 & carry streaming)`, `40` finite runs.
+  - Untrained, both arms print `[v4 stage 0] chat-v0-p2=4925768 E1_all=7400176 E1_nov=4687344`.
+  - `smoke bytes: control 21734468, look-back 46900292`.
+  - Last step lines: `tok/s=18329` (control) and `tok/s=17843` (look-back).
+  - `SMOKE_OK: /workspace/uor-r4/runs/20261130-claude-454-smoke`, log closed `04:15:54`.
+- **Run** (`20261130-claude-454-run1`, mode `full`), dispatch started `04:16:31`, pid `9518`.
+  - Parity gate repeated before any arm: `0` diffs.
+  - **I4, the batch-`192` prefix on GPU 1.** `BAND0_PREFIX_MATCH: stage-0 line and step-100 loss equal the saved control log`. Its step-100 line, printed `04:34:07`: `100/1013 gstep=100] win_loss_q15=1154802 st_loss_q15=1154802 tok/s=10324`. The prefix is the saved control's own command, which has no sorted table, so it runs at about `10,300` tokens/s against about `18,300` for the arms.
+  - **Control `c0`, GPU 0**, started `04:17:49`: `[v4 stage 0] chat-v0-p2=4920893 E1_all=7362138 E1_nov=4675180 params=10863104 bytes=21734468 D=1024 L=6 ReGLU=4 H=8 sk=16`. Step 100: `win_loss_q15=1161356 tok/s=18291`. Step 200: `win_loss_q15=490192 tok/s=18310`.
+  - **Look-back `lb`, GPU 1**, started `04:34:19`, after the prefix: `[v4 stage 0] chat-v0-p2=4920893 E1_all=7362138 E1_nov=4675180 params=23446016 bytes=46900292 D=1024 L=6 ReGLU=4 H=8 sk=16`.
+  - **I5, equal untrained losses.** The two stage-0 lines agree on `chat-v0-p2`, `E1_all` and `E1_nov`. With the table all zero the look-back arm scores exactly as the control does.
+  - The look-back arm starts about `17` minutes behind the control because the prefix holds GPU 1 first. Both arms see the same batches in the same order; nothing in the sheet depends on the two finishing together.
+- **Watchers.** Two on the laptop: one for the prefix (ended on the match) and one for `CLAUDE_454_COMPLETE` or `CLAUDE_454_ENDED_WITH_FAILURE`.
+- **Save path rehearsed.** The pod to laptop to Wick copy with receipts compared was run on a small sealed folder on the pod before the run ends: `SAVE_OK three copies agree`.
+
+## Host check (CPU, Wick, beside the run)
+
+ORDER plan step 4. A toy conversation of `47` tokens: a two-token key, one of `64` values, `40` fillers drawn from `32` kinds, then the key again; the model must give the value. Model `D=64`, `L=2`, batch `16`. `256` fresh conversations are scored through the serving session; chance is `4` of `256`. The binary was built from the trainer at `e66a26241e81cdb6a295eb7348688336566b0266` (its `main.rs` hashes to `7a85b4103ae7dbfc…`); the later commit changes this subcommand only by refusing a zero `--scored`, `--steps` or `--batch` and by a wrapping counter.
+
+| Steps | With the table | Same model, table set to zero | Trained without the table | Record |
+|---:|---:|---:|---:|---|
+| `400` | `256` of `256` | `2` | `6` | [host-check-steps-400.json](evidence/host-check-steps-400.json) |
+| `2,000` | `256` of `256` | `4` | `4` | [host-check-steps-2000.json](evidence/host-check-steps-2000.json) |
+| `10,000` | `256` of `256` | `4` | `79` | [host-check-steps-10000.json](evidence/host-check-steps-10000.json) |
+
+- **Reading, by the rule fixed in the code before the first rung ran:** `READ_USED` at every rung. Handed the read, this stack learns to use it on the CPU and the serving session returns the value; with the table set to zero the same model is at chance.
+- **What the check does not show.** It is a toy with one fact, one fixed key and a `64`-value answer set. It says nothing about ordinary conversations; that is the GPU run's question.
+- **A number that cuts the other way.** Trained without the table, the model reaches `79` of `256` at `10,000` steps, against `4` to `6` at the shorter rungs. On this toy the stack's own carry can move part of the value across `40` tokens when it is trained long enough. So "this stack cannot carry a fact at all" is not what the toy shows; "it has not learned to on real conversations" is what `claude-448` measured (`0` of `256`).
