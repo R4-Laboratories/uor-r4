@@ -20,8 +20,10 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
     - All 20 are in `swap-client-score.json`.
   - No `kv` reply failed.
 - **(b) The read's weights on the fact span against distractors (`kv`).**
-  - The measurement is taken at the step where each pair's two replies first differ; `fact_mass_q15` is the sparsemax weight on the passage's changed-fact tokens, out of `32768`. Per conversation, with the top three picks, it is in `evidence/gate0-run2/kv-diverge-step-reads.json`.
-  - At least half the weight sat on the fact span in only **2 of 20** cases: 04-concert-edit `19113` and 09-train-orig `23617`.
+  - The measurement is taken at the step where each pair's two replies first differ. `fact_mass_q15` is the sparsemax weight, out of `32768`, on the passage tokens of the whole edit phrase. That phrase includes its unchanged words (for example " hours" in "three hours", " sell" in "sells honey"). Per conversation, with the top three picks, it is in `evidence/gate0-run2/kv-diverge-step-reads.json`.
+  - At least half the weight sat on that span in only **2 of 20** cases: 04-concert-edit `19113` and 09-train-orig `23617`.
+    - In 09-train-orig all of it is on " hours"@25. That word is the same in both versions, so it cannot tell them apart; the step chose " three".
+    - So the read put most of its weight on a *changed* word in **1 of 20**: 04-concert-edit.
   - Only in **04-concert** did the read's top value match the token emitted, in both versions:
     - " se"@55 → " se" (seven);
     - " n"@55 → " n" (nine).
@@ -70,10 +72,10 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 
 - **Base and hardware.** All arms start from `f0` (`8b67ccef…`) and ran on Wick's RTX 4090. Cost: `$0`, with no pod.
 - **Restart after the power outage.** Run 1 was cut at step 200 by a Wick power outage (`evidence/gate0-run1-interrupted.log`). Run 2 repeated it identically, and its losses match run 1's at every logged step.
-- **Replay, `kv`.** The replay digest `0122cbd409b61b44864e0f210f5620981c0f55613689a31bbb38a4171315c301` is identical on three machines:
+- **Replay, `kv`.** The replay digest `0122cbd409b61b44864e0f210f5620981c0f55613689a31bbb38a4171315c301` is identical on two machines, and CUDA agrees with them:
   - Wick CPU at 776 decode tok/s;
-  - the CUDA check, with 0 diffs;
-  - the M1 laptop, on one thread, at **1,578 decode tok/s** with **80,904,192 B** maximum resident (`kv-replay-m1.json`, `kv-replay-m1.time.txt`).
+  - the M1 laptop, on one thread, at **1,578 decode tok/s** with **80,904,192 B** maximum resident (`kv-replay-m1.json`, `kv-replay-m1.time.txt`);
+  - CUDA, checked against the CPU path: 0 token diffs and 0 read diffs at 4,408 positions.
 
   The artifact is 21,806,148 B.
 
@@ -104,4 +106,4 @@ The lab built the read and ran Gate 0 on the home GPU at no cost.
 - The model with the read answered all 40 questions.
 - The same model without the read also answered all 40, because it memorized the 20 conversations it was trained on.
 - The test therefore cannot show the read mattered, and by the owner's rule it failed. Work stopped there.
-- In 2 of 20 cases the read's weight was mostly on the passage's fact words. In one of those (the concert) it copied the fact token directly.
+- Only in the concert passage (1 of 20) was the read's weight mostly on the changed fact word. There it copied the fact token directly.
