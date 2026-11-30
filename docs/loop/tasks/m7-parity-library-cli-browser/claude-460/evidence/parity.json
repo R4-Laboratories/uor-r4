@@ -3,7 +3,7 @@
   "model": "uor-r4:butterfly-v4-c0",
   "checkpoint_sha256": "2167738513deb29b499f84ea00197b7c5153a1d6efa09e69c2594f48540a6b5a",
   "tokenizer_sha256": "a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377",
-  "wasm_sha256": "71f83d8e15991a550eb72a782c9f68adc785a0db282d32e020ebb146f5dc0f1e",
+  "wasm_sha256": "fe0c6d73714a11597699936626fb9d7f0c2dde20f9b95ca5738b6977fa192090",
   "cap": 48,
   "hosts": [
     "cli",
@@ -15,10 +15,16 @@
   "conversations": 15,
   "equal_on_every_host": 15,
   "controls": {
-    "changed_checkpoint_refused": true,
-    "changed_tokenizer_refused": true
+    "engine": {
+      "changed_checkpoint_refused": true,
+      "changed_tokenizer_refused": true
+    },
+    "worker": {
+      "changed_checkpoint_refused": true,
+      "changed_tokenizer_refused": true
+    }
   },
-  "node_engine_steps_per_second": 756.6,
+  "node_engine_steps_per_second": 809.7,
   "studio": {
     "models_listed": [
       "uor-r4:qwen3-0.6b",
@@ -26,9 +32,9 @@
       "uor-r4:m2-question-reader",
       "uor-r4:butterfly-v4-c0"
     ],
-    "load_seconds": 0.415,
+    "load_seconds": 0.235,
     "engine": "uor-r4-integer/wasm",
-    "steps_per_second": 697.6,
+    "steps_per_second": 792.1,
     "home_chat": [
       {
         "name": "01-hello",
@@ -81,7 +87,8 @@
         "equal": true
       }
     ],
-    "off_origin_requests": 0
+    "off_origin_requests": 0,
+    "worker_requests": 2
   },
   "rows": [
     {
