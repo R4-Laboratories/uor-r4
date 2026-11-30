@@ -119,4 +119,22 @@ Lab: claude. Date: 2026-11-30 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
 - **M and W fail, with R1's signature:** the next step is span continuation, meaning the pointer trained on multi-token values. That also needs training and owner approval.
 - **P fails while M passes:** frame dependence (R3). The next step is varied frames in training.
 
-TEST FITNESS: PENDING (non-author review not yet run)
+## 7. FIT rounds 1 and 2 and the fixes
+
+Two fresh-context reviewers who did not write this unit read the sheet and the code at heads `e403c58fc` and `2e2ebe2de`.
+
+- **Round 1** rated it FIT, provisionally, with no blocker. It had read the sheet, `run.sh`, `panel-client.sh` and the scorer's arm loop. Fixed at `2e2ebe2de`:
+  - the M1 command and its digest comparison are now named (section 2);
+  - rules 3 and 5 now take the better of the two controls;
+  - R1 and R2 each have their own support condition, and 32–49 supports neither;
+  - `run.sh` pins all three files;
+  - both copy diagnostics match whole words only.
+- **Round 2** rated its scope FIT with no blocker. It read `gate0d_data.rs`, the `gate0b.rs` diff, `score.sh` and the grader. Its findings:
+  - `held_out_word_intersection = 0`, with 64 rows each for M, W and P, and value-token sums of 238, 476 and 64.
+  - The pairs are well formed, and no M or W word is reused.
+  - Client and replay order match.
+  - The grader is an exact match after one leading space is stripped.
+  - Fixed: `score.sh` now refuses an unknown or empty split.
+  - Recorded for the REPORT: at word level the sets are disjoint from Pool A, but 12 M value tokens and 26 W value tokens are sub-word pieces that also occur in Pool A facts.
+
+TEST FITNESS: FIT (non-author review, rounds 1 and 2, 2026-11-30)

@@ -17,6 +17,7 @@ M="$OUT/manifest.json"
 jq -cn --arg c "$SHA" --arg t "$TSHA" '{schema:"uor-r4.butterfly-v4-chat/1",checkpoint_sha256:$c,tokenizer_sha256:$t,dialogue_protocol:2,vocab_size:4096,bos_id:0,eos_id:1}' > "$M"
 MSHA=$(sha256sum "$M" | cut -c1-64)
 N=$(jq --arg s "$SPLIT" '[.rows[] | select(.split==$s)] | length' "$DATA")
+if [[ ! $SPLIT =~ ^[MWP]$ ]] || (( N == 0 )); then echo "split '$SPLIT' has no rows" >&2; exit 2; fi
 fact=0; partner=0; errors=0; rows="[]"
 # One client call; prints the stop name (eos|cap|invalid_bos|error) as the replay spells it.
 turn() { # conv reply stopfile
