@@ -39,3 +39,28 @@ Why `16`. A window holds at most that many tokens before the place read (`window
 ## What a pass does not show
 
 Host only: the kernels are not run. One TRAIN stream, development panels read many times, same-lab work. A count on `m2-reply512` says nothing of a fresh draw.
+
+## Result (30 Nov 2026, Wick host CPU, `runs/probe1`)
+
+What missed, first. [claude]
+
+- **My held-row guess was wrong.** I wrote `470,000` to `500,000`, taken from `hwarp`. C holds `64,238` rows in TRAIN (`59,998` saved, `178,022` slots): a tail by one token's frame has `287` values where a tail by address has thousands, so far fewer row keys exist. Forms: `23,419`.
+- **C still loses the `112`.** `400` of `512` on `m2-reply512`. Every lost reply is the reference ended early, and C's replies are those of `claude-447`'s `htw` row for row (`0` differ). Moving the stand and the pair rows to the frame lost nothing more and won nothing back.
+- **The trunk-key JSON from the artifact is not byte-equal to `data/seed1-trunk-key.json`** (`350aa19b…` against `05df76ad…`): it carries a `by` field. The three tables are equal (`459e6b23…` both).
+
+| Read | Expected | Found |
+|---|---|---|
+| C save | marks `87`; pair rows near `30,208` | marks `87`; pair rows `30,208`; reader `afcc43d150b6d28b891797a6daf0f4dc6fe87913e095e44c074eee362bd5a67f`, `7,687,066` bytes |
+| C replies, `m2-reply512` | `400`, range `380` to `400` | `400` |
+| C replay | trained bytes the file; trained words the served words | both hold; trained, served and forced words `b0d923c812d66306168a990fb124ea05ed1ebbeda7b31937d71c4f354c13a71d`; `36` words a step |
+| C artifact | packs; same count; the host's served words | artifact `a8d765df33295f8a0bc684b13834a41d8674cb227ca92564b2ae2ee8f5a40799`, `94,223,453` bytes, parent `04652a3d…2c147d`; `400`; served words `b0d923c8…a71d`; reply ids `c42453b1…2597` |
+| N save (window `16`) | trains | forms `32,710`, held rows `776,810` (`23,194` saved, `24,569` slots); reader `47e0d8aab830e6670d7ed965b8293401a0a0f08cc850a6bfb30c3ea6926fc761` |
+| N replies, `m2-reply512` | `0` to `12` | `0`; the first three ids right on `512` of `512`, then no value |
+| C on `same` (blind, third) | within `30` of `400` | `512` and `512`: a miss of my range, upward |
+| C on `untold`; N on every panel | under `13` | `0` on all six reads |
+
+The asked turns of TRAIN before an answered reply are `16` to `23` tokens (`20,000` counted), so the window of `16` stands.
+
+Read. The probe does not cancel: C is at `256` or more and the artifact's served words are the host's. N trains and answers nothing, so it can stand as the no-memory control. On the two `same` panels C answers every row, so the `112` lost on `m2-reply512` come from that panel's own value tokens (the stop row of `claude-447`'s trace), and a fresh draw may or may not hold such tokens: its count cannot be guessed from `400`. Next: sheet 1.
+
+Not shown: nothing here ran a kernel. Development panels, same lab.
