@@ -303,7 +303,55 @@ fn bound_text_uses_literal_roles_and_stops_on_the_committed_eos() {
         successful_json(&run_discrete(&artifact.path, &prompt, 4, &[]))["generated_ids"],
         serde_json::json!([0, 0, 0, 0])
     );
+    let history = artifact.directory.join("messages.json");
+    fs::write(
+        &history,
+        br#"[{"role":"user","content":"hi"},{"role":"assistant","content":"a"},{"role":"user","content":"hi"}]"#,
+    )
+    .unwrap();
+    let run_history = || {
+        Command::new(env!("CARGO_BIN_EXE_uor-chat"))
+            .arg("--discrete")
+            .arg(&artifact.path)
+            .arg("--tokenizer")
+            .arg(&path)
+            .arg("--messages")
+            .arg(&history)
+            .args(["--max-tokens", "1"])
+            .output()
+            .unwrap()
+    };
+    let messages = [
+        uor_r4_tokenizer::dialogue::Message {
+            role: "user",
+            content: "hi",
+        },
+        uor_r4_tokenizer::dialogue::Message {
+            role: "assistant",
+            content: "a",
+        },
+        uor_r4_tokenizer::dialogue::Message {
+            role: "user",
+            content: "hi",
+        },
+    ];
+    let expected_history = protocol
+        .bind(&tokenizer)
+        .unwrap()
+        .encode_assistant_prefix(&messages)
+        .tokens;
+    let expected_raw = expected_history
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let ordinary = successful_json(&run_history());
+    let raw = successful_json(&run_discrete(&artifact.path, &expected_raw, 1, &[]));
+    assert_eq!(ordinary["prompt_ids"], serde_json::json!(expected_history));
+    assert_eq!(ordinary["generated_ids"], raw["generated_ids"]);
+    assert_eq!(ordinary["stop"], "eos");
     // Same tokenizer contents and IDs, different file digest.
     fs::write(&path, [bytes.as_slice(), b" "].concat()).unwrap();
     assert!(String::from_utf8_lossy(&run().stderr).contains("SHA-256"));
+    assert!(String::from_utf8_lossy(&run_history().stderr).contains("SHA-256"));
 }
