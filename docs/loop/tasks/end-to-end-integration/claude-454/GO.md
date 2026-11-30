@@ -161,3 +161,12 @@ Main gained the in-context read of unit `claude-457` in `butterfly_rotor_v4.rs`,
 | `host-check` at `400` steps | equals [host-check-steps-400.json](evidence/host-check-steps-400.json) with and without the table |
 
 - **What these checks do not show.** No GPU build was made from the merged tree, and no model was trained with both reads at once. The smoke files are untrained, so their replies are an instrument check and not a reading.
+
+## Run end, save and pod deletion (30 November, 09:55 to 10:05 UTC)
+
+- **The run finished.** Both arms wrote stage `3` and the trainer printed its completion line at about 09:55 UTC. Both completion watchers exited by themselves.
+- **Three copies, then the pod.** `receipts.sha256` (sha256 `fc409d49913a95663afa103e58b55b30e0e2a82200700d007465b81a9f3d8741`) verified `17` of `17` lines on the pod, on the laptop and on Wick (`/mnt/plexpool/uor-r4-corpus/runs/20261130-claude-454-run2`). Pod `vast-63260412` was then deleted at `2026-11-30T10:00:33Z`. `uor-pod status` read `0` pods afterwards. The post to the Compute board failed with a warning; the event is in the ledger.
+- **Scored on Wick's CPU, from the merged tree's binaries.** The `lb` file carries header flag `1` (the earlier encoding) and loads with the merged reader. Score and talk outputs: [evidence/run2/score/](evidence/run2/score/), [evidence/run2/talk/](evidence/run2/talk/).
+- **Laptop check I6 and speed.** [evidence/run2/bench-m1.txt](evidence/run2/bench-m1.txt): `0` replay differences for both files.
+- **Outcome.** ANYTHING ELSE under the sheet. The reading is in [REPORT.md](REPORT.md).
+- **Second merge with `main`** (10:10 UTC): `main` had added unit `claude-458`. No file of the shared crate changed in that merge.
