@@ -24,6 +24,8 @@
 //   node web/studio/verify_butterfly_v4_parity.mjs --checkpoint C.uorbfy04 --tokenizer T.json \
 //        --prompts DIR --cli path/to/uor-chat [--cli-record DIR] [--receipts receipts.sha256] \
 //        [--dist web/studio/dist] [--cap 48] [--out report.json]
+//   node web/studio/verify_butterfly_v4_parity.mjs --serve 4480 --dist web/studio/dist \
+//        --checkpoint C.uorbfy04 --tokenizer T.json        (local preview only; checks nothing)
 // CHROME names the browser binary when it is not in a usual place.
 
 import { spawn, spawnSync } from 'node:child_process';
@@ -197,7 +199,7 @@ async function workerLeg(checkpoint, checkpointSha, tokenizer, tokenizerSha, con
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 
-function startServer(root, mirror) {
+function startServer(root, mirror, port = 0) {
     const server = createServer((req, res) => {
         const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
         let file = null;
@@ -218,7 +220,7 @@ function startServer(root, mirror) {
         });
         res.end(readFileSync(file));
     });
-    return new Promise((done) => server.listen(0, '127.0.0.1', () => done(server)));
+    return new Promise((done) => server.listen(port, '127.0.0.1', () => done(server)));
 }
 
 function chromeBinary() {
@@ -339,6 +341,17 @@ async function studioLeg(args, conversations, checkpointSha) {
 }
 
 // ---- main -------------------------------------------------------------------------------------
+
+// Preview: `--serve PORT --dist DIR --checkpoint C --tokenizer T` serves the built Studio and the
+// mirror on 127.0.0.1:PORT until stopped, and checks nothing.
+const serveAt = process.argv.indexOf('--serve');
+if (serveAt !== -1) {
+    const a = Object.fromEntries(process.argv.slice(2).flatMap((v, i, all) => (v.startsWith('--') ? [[v.slice(2), all[i + 1]]] : [])));
+    const server = await startServer(resolve(a.dist), { [ENTRY_ARTIFACT_FILE]: resolve(a.checkpoint), [ENTRY_TOKENIZER_FILE]: resolve(a.tokenizer) }, Number(a.serve));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    console.log(`${origin}/index.html?butterflyMirror=${origin}/__bfy4_mirror__/`);
+    await new Promise(() => {});
+}
 
 const args = parseArgs(process.argv.slice(2));
 const checkpoint = new Uint8Array(readFileSync(args.checkpoint));
