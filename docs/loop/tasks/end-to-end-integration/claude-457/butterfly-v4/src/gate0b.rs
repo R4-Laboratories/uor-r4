@@ -341,11 +341,23 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
     let mut results = Vec::new();
     let mut seqs: Vec<Reply> = Vec::new();
     let (mut fact_hits, mut partner_hits, mut eos) = (0usize, 0usize, 0usize);
-    for c in &convs {
+    let (mut tf_g, mut tf_mass, mut tf_hit, mut tf_n) = (0i64, 0i64, 0usize, 0i64);
+    for (ci, c) in convs.iter().enumerate() {
         let (p1, u1) = encode_prompt(&tok, &[("user", c.user1.as_str())])?;
         let (doc, mask) = encode_training(&tok, c)?;
         check_train_matches_client(&tok, c, &doc, &mask)?;
         let fp1 = fact_positions(&tok, &p1, &u1, &c.user1, &c.fact_words)?;
+        // FIT round 1: the teacher-forced fact step, the expected reply fed up to the first step
+        // where the pair's expected replies differ, so every turn gives a gate and mass reading.
+        let tf = {
+            let ids = |s: &str| tok.encode(&format!(" {s}"));
+            let (want, other) = (ids(&c.fact), ids(&convs[ci ^ 1].fact));
+            let k = (0..want.len().min(other.len())).find(|&j| want[j] != other[j]).ok_or("expected facts do not diverge")?;
+            let (g, mass, chose) = forced_fact_step(&prepared, &p1, &want[..k], &fp1)?;
+            (tf_g, tf_mass, tf_n) = (tf_g + i64::from(g), tf_mass + i64::from(mass), tf_n + 1);
+            tf_hit += usize::from(u32::from(chose) == want[k]);
+            json!({"step": k, "g": g, "fact_mass_q15": mass, "chose": tok.decode(&[u32::from(chose)]), "expected": tok.decode(&[want[k]])})
+        };
         let r1 = reply(&prepared, &tok, p1, cap)?;
         let turns2 = [("user", c.user1.as_str()), ("assistant", r1.text.as_str()), ("user", c.q2.as_str())];
         let (p2, _) = encode_prompt(&tok, &turns2)?;
@@ -364,7 +376,7 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
             "q2": c.q2, "partner_expected": c.partner, "partner_reply": r2.text, "partner_stop": r2.stop, "partner_hit": h2,
             "fact_positions": fp1,
             "fact_reads": reads_json(&r1, &tok, &fp1),
-            "fact_ids": r1.emitted, "partner_ids": r2.emitted,
+            "fact_ids": r1.emitted, "partner_ids": r2.emitted, "forced_fact_step": tf,
         }));
         seqs.push(r1);
         seqs.push(r2);
@@ -377,6 +389,7 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
     // pair differ) against every other reply step (frame steps), and the read's fact mass there.
     let (mut g_fact, mut n_fact, mut g_frame, mut n_frame) = (0i64, 0i64, 0i64, 0i64);
     let (mut mass_sum, mut mass_n) = (0i64, 0i64);
+    let mut on_path_steps = 0i64;
     for (i, pair) in convs.chunks(2).enumerate() {
         let (o, e) = (&results[2 * i], &results[2 * i + 1]);
         if rows[2 * i].id != rows[2 * i + 1].id || rows[2 * i].version != "orig" {
@@ -393,7 +406,14 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
             let rd = &res["fact_reads"][k];
             let r = &seqs[2 * (2 * i + v)];
             let first = r.prompt.len() - 1;
+            // FIT round 1: the fact step counts only on turns that reached it on the expected
+            // path (the emitted reply equals the expected one up to step k and goes past it).
+            let on_path = r.emitted.len() > k && r.emitted[..k].iter().zip(&want[..k]).all(|(&a, &b)| u32::from(a) == b);
+            on_path_steps += i64::from(on_path);
             for (j, &g) in r.gates.iter().enumerate().skip(first).take(r.emitted.len()) {
+                if j == first + k && !on_path {
+                    continue;
+                }
                 if j == first + k {
                     (g_fact, n_fact) = (g_fact + i64::from(g), n_fact + 1);
                 } else {
@@ -404,14 +424,14 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
             for &g in r2.gates.iter().skip(r2.prompt.len() - 1).take(r2.emitted.len()) {
                 (g_frame, n_frame) = (g_frame + i64::from(g), n_frame + 1);
             }
-            if let Some(m) = rd["fact_mass_q15"].as_i64() {
+            if let Some(m) = rd["fact_mass_q15"].as_i64().filter(|_| on_path) {
                 (mass_sum, mass_n) = (mass_sum + m, mass_n + 1);
             }
             diverge.push(json!({
                 "conv": format!("{}-{}", pair[v].id, pair[v].version),
                 "step": k, "expected": tok.decode(&[want[k]]),
                 "chose": rd["chose"], "matches_expected": r.greedy.get(r.prompt.len() - 1 + k).map(|&g| u32::from(g) == want[k]),
-                "fact_mass_q15": rd["fact_mass_q15"], "picks": rd["picks"],
+                "fact_mass_q15": rd["fact_mass_q15"], "picks": rd["picks"], "on_expected_path": on_path,
             }));
         }
     }
@@ -437,12 +457,16 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
     let gates = json!({
         "fact_step_mean_g": mean(g_fact, n_fact), "fact_steps": n_fact,
         "frame_step_mean_g": mean(g_frame, n_frame), "frame_steps": n_frame,
+        "fact_steps_on_expected_path": on_path_steps, "fact_turns_scored": 2 * (convs.len() / 2),
+    });
+    let forced = json!({
+        "turns": tf_n, "mean_g": mean(tf_g, tf_n), "mean_fact_mass_q15": mean(tf_mass, tf_n), "argmax_is_expected": tf_hit,
     });
     let n = convs.len();
     let report = json!({
         "unit": unit, "what": "gate0b-replay", "split": split, "limit": limit, "data_sha256": data_sha,
         "checkpoint_sha256": ckpt_sha, "has_read": model.kv.is_some(), "o_gain": o_gain, "cap": cap,
-        "copy_pointer": copy, "copy_gate": gates,
+        "copy_pointer": copy, "copy_gate": gates, "forced_fact_step": forced,
         "fact_mass_q15_mean_at_fact_step": mean(mass_sum, mass_n), "fact_mass_steps": mass_n,
         "fact_hits": fact_hits, "fact_turns": n, "fact_pairs_both_exact": pairs_fact, "pairs": n / 2,
         "partner_hits": partner_hits, "partner_pairs_identical_exact": pairs_partner, "eos_count": eos,
@@ -466,6 +490,24 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
         dec_tokens as f64 * 1e9 / dec_ns.max(1) as f64
     );
     Ok(())
+}
+
+/// One teacher-forced step: the prompt, then `forced` (the expected reply before the fact step);
+/// returns the gate, the read's weight on the passage's fact positions and the greedy choice there.
+fn forced_fact_step(prepared: &ButterflyV4Prepared, prompt: &[u16], forced: &[u32], fact_pos: &[usize]) -> Res<(i32, i32, u16)> {
+    let mut s = prepared.new_session();
+    let mut next = 0u16;
+    for &t in prompt.iter().chain(forced.iter().map(|&t| t as u16).collect::<Vec<u16>>().iter()) {
+        next = prepared.step_greedy(t, &mut s).map_err(|e| e.to_string())?;
+    }
+    let (g, mass) = match s.kv_last.as_ref() {
+        Some(k) => (
+            k.g,
+            k.picked.iter().zip(&k.p).filter(|(&e, _)| fact_pos.contains(&s.kv_mem.entry_step[e])).map(|(_, &p)| p).sum(),
+        ),
+        None => (0, 0),
+    };
+    Ok((g, mass, next))
 }
 
 /// A deterministic shuffle (xorshift64*, Fisher-Yates) for the epoch order of the minibatches.

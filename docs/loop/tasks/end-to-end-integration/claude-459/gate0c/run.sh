@@ -43,16 +43,10 @@ for ARM in kv-ptr nokv kv-ptr-ablated; do
   CK='[.fact_turns, .fact_hits, .fact_pairs_both_exact, .partner_hits]'
   if [[ "$(jq -c "$CK" "$ARM-client/score.json")" != "$(jq -c "$CK" "$ARM-replay.json")" ]] || ! jq -e '.fact_turns == 64' "$ARM-replay.json" > /dev/null; then
     echo "[$ARM] CLIENT AND REPLAY COUNTS DIFFER OR SPLIT IS NOT 64 TURNS" >&2; exit 7; fi
+  if [[ $ARM == kv-ptr-ablated ]] && ! jq -e '.copy_gate.frame_step_mean_g == 0 and (.copy_gate.fact_step_mean_g == 0 or .copy_gate.fact_step_mean_g == null)' "$ARM-replay.json" > /dev/null; then
+    echo "[$ARM] THE ABLATED GATE IS NOT 0: $(jq -c .copy_gate "$ARM-replay.json")" >&2; exit 8; fi
   echo "[$ARM] client == replay (text and stop, all turns); gpu diffs 0"
 done
-# Pool A (trained words, each seen once per epoch): the first A_LIMIT conversations, CPU, in parallel.
-pids=()
-for ARM in kv-ptr nokv kv-ptr-ablated; do
-  "$B" gate0b-replay --unit claude-459 --split A --limit $A_LIMIT --ckpt "$ARM.uorbfy04" --data "$P" --tokenizer "$T" \
-    --out "$ARM-replay-A.json" > "$ARM-replay-A.log" 2>&1 &
-  pids+=($!)
-done
-for p in "${pids[@]}"; do wait "$p"; done
 sha256sum ./*.uorbfy04 > artifacts.sha256
 jq -n --slurpfile k kv-ptr-client/score.json --slurpfile n nokv-client/score.json --slurpfile a kv-ptr-ablated-client/score.json '
   ($k[0].fact_hits) as $kv | ($n[0].fact_hits) as $no | ($a[0].fact_hits) as $ab | ($k[0].fact_pairs_both_exact) as $kp |
@@ -61,8 +55,17 @@ jq -n --slurpfile k kv-ptr-client/score.json --slurpfile n nokv-client/score.jso
    rule_ablated_at_nokv: ($ab <= $no + 5), replay_diffs_wick: 0, m1_digest: "pending",
    wick_verdict: (if ($kv >= 32 and $kp >= 16 and $no <= $kv - 20 and $ab <= $no + 5) then "PASS_PENDING_M1" else "FAIL" end)}' > verdict.json
 cat verdict.json
+# Pool A diagnostic, after the verdict so a Pool A fault cannot withhold it (FIT round 1).
+# Pool A (trained words, each seen once per epoch): the first A_LIMIT conversations, CPU, in parallel.
+pids=()
 for ARM in kv-ptr nokv kv-ptr-ablated; do
-  echo "[$ARM] B: $(jq -c '{fact: .fact_hits, pairs: .fact_pairs_both_exact, partner: .partner_hits, g: .copy_gate, mass: .fact_mass_q15_mean_at_fact_step}' "$ARM-replay.json")"
-  echo "[$ARM] A: $(jq -c '{turns: .fact_turns, fact: .fact_hits, pairs: .fact_pairs_both_exact, g: .copy_gate, mass: .fact_mass_q15_mean_at_fact_step}' "$ARM-replay-A.json")"
+  "$B" gate0b-replay --unit claude-459 --split A --limit $A_LIMIT --ckpt "$ARM.uorbfy04" --data "$P" --tokenizer "$T" \
+    --out "$ARM-replay-A.json" > "$ARM-replay-A.log" 2>&1 &
+  pids+=($!)
+done
+for p in "${pids[@]}"; do wait "$p"; done
+for ARM in kv-ptr nokv kv-ptr-ablated; do
+  echo "[$ARM] B: $(jq -c '{fact: .fact_hits, pairs: .fact_pairs_both_exact, partner: .partner_hits, g: .copy_gate, mass: .fact_mass_q15_mean_at_fact_step, forced: .forced_fact_step}' "$ARM-replay.json")"
+  echo "[$ARM] A: $(jq -c '{turns: .fact_turns, fact: .fact_hits, pairs: .fact_pairs_both_exact, g: .copy_gate, mass: .fact_mass_q15_mean_at_fact_step, forced: .forced_fact_step}' "$ARM-replay-A.json")"
 done
 echo "GATE0C_RUN_DONE $(date -u +%FT%TZ)"

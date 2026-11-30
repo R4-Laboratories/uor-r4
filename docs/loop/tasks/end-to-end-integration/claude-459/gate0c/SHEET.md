@@ -60,8 +60,9 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
 - **Reported in every outcome:**
   - every arm's Pool B replies, verbatim;
   - Pool A accuracy on the first 512 Pool A conversations (256 pairs, all 16 templates);
-  - the mean `g` at the fact step (the first step where a pair's expected replies differ) against every other reply step;
+  - the mean `g` at the fact step (the first step where a pair's expected replies differ) against every other reply step, counted on turns that reached the fact step on the expected path;
   - the mean `fact_mass_q15` at the fact step, on both pools;
+  - a **teacher-forced** fact step on every turn: the expected reply fed up to the fact step, then `g`, `fact_mass_q15` and whether the greedy choice there is the expected word;
   - on the M1, single-thread decode tok/s and maximum resident bytes (`/usr/bin/time -l`).
 - **Commands.** From `~/work/claude/c459` on Wick, run [`run.sh`](run.sh) `run1` with `UOR_459_BIN`, `UOR_459_CHAT`, `UOR_459_TOKENIZER` and `UOR_459_F0` set. Then, on the M1, `gate0b-replay --unit claude-459` on `kv-ptr` without `--gpu`, under `/usr/bin/time -l`.
 - **Fail-closed checks.**
@@ -102,9 +103,9 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
   - `g` at fact steps against frame steps;
   - `fact_mass_q15`;
   - the bottleneck, classified as:
-    - **key addressing** (`wq`/`wk`): `fact_mass_q15` at the fact step is low, so the picks miss the value;
-    - **`g_copy` gating:** the mass is on the value but `g` at the fact step is not above the frame steps, or is too low to win the cell;
-    - **the mixture loss:** mass and `g` are both high at the fact step, yet the emitted token is wrong or the reply never reaches EOS.
+    - **key addressing** (`wq`/`wk`): the teacher-forced `fact_mass_q15` at the fact step is low, so the picks miss the value;
+    - **`g_copy` gating:** the forced mass is on the value but the forced `g` is not above the frame steps, or is too low to win the cell;
+    - **the mixture loss:** the forced mass and `g` are both high, yet the forced choice is wrong, or the fact word is right and the reply never reaches EOS.
 - **On PASS:** merge, keep the D94 freeze, and propose one next step: scoring on `m2-fresh256` and multi-token or natural-prose facts.
 
 ## 5. Rival explanations and falsifiers
@@ -127,4 +128,24 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
   - Pass: one proposed next step, the owner's call.
   - Fail: the stop and the classified report.
 
-TEST FITNESS: PENDING
+## 6. FIT round 1 and the fixes
+
+- A fresh non-author reviewer, at `bbf04ee51`, rated the sheet **FIT**: no instrument fault can reach a false PASS or FAIL. It checked:
+  - the ablation gives `g = 0`;
+  - `--limit` cannot split a pair;
+  - the data overlap is zero, and each Pool A word is used once;
+  - client and replay are compared on every value the verdict reads;
+  - every instrument failure exits before `verdict.json`;
+  - the newline fix is correct under GNU sed;
+  - training reads split A only (the lab checked `load_split(&data, "A")`).
+- **Its findings, all fixed before launch:**
+  1. **(major, diagnostic)** The fact-step `g` and mass were read on the model's own path. A reply that left the expected text early would put a frame step under the fact label.
+     - The means now count only turns that reached the fact step on the expected path.
+     - Every turn also gets a teacher-forced fact-step reading, which the FAIL classification uses.
+     - On the 10-step dry file: 0/64 turns on path, so the on-path fact mean is `null`. Forced on 64/64 turns: mean `g` `8020`, mean mass `860`, 0 expected choices. The replay digest is unchanged (`ca529c84…`).
+  2. **(minor)** `score.sh` stripped a leading space on every line; it now strips it only on the first.
+  3. **(minor)** A Pool A fault could withhold the Pool B verdict; `verdict.json` is now written before the Pool A step.
+  4. **(minor)** `run.sh` now exits 8 unless the ablated arm's gate means are `0`.
+- **Re-check after the fixes, on the 10-step file:** GPU 9,702 positions with 0 token, read and gate diffs. The client equals the replay on all 128 turns.
+
+TEST FITNESS: FIT (non-author review, round 1, 2026-11-30)

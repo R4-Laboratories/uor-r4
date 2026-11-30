@@ -34,10 +34,10 @@ for i in $(seq 0 $((N - 1))); do
   jq -cn --arg u "$user1" '[{role:"user",content:$u}]' > "$b-1.json"
   s1=$(turn "$b-1.json" "$b-1.reply" "$b-1.stop")
   # Keep trailing newlines: `$(...)` alone strips them (claude-459 dry run, a cap reply ending "\n\n").
-  r1=$(sed -e 's/^ //' "$b-1.reply"; printf x); r1=${r1%x}
+  r1=$(sed -e '1s/^ //' "$b-1.reply"; printf x); r1=${r1%x}
   jq -cn --arg u "$user1" --arg a "$r1" --arg q "$q2" '[{role:"user",content:$u},{role:"assistant",content:$a},{role:"user",content:$q}]' > "$b-2.json"
   s2=$(turn "$b-2.json" "$b-2.reply" "$b-2.stop")
-  r2=$(sed -e 's/^ //' "$b-2.reply"; printf x); r2=${r2%x}
+  r2=$(sed -e '1s/^ //' "$b-2.reply"; printf x); r2=${r2%x}
   [[ $s1 == error ]] && errors=$((errors+1)); [[ $s2 == error ]] && errors=$((errors+1))
   h1=false; h2=false
   [[ $s1 == eos && "$r1" == "$want1" ]] && { h1=true; fact=$((fact+1)); }
