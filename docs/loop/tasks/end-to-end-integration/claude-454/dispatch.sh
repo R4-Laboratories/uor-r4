@@ -311,11 +311,18 @@ if [[ "${UOR_454_STOP_AFTER:-}" == "smoke" ]]; then
           | need(["unwrapped_eval_best_cold","e3_m2_unwrapped","active","complete"])
           | need(["unwrapped_eval_best_cold","e3_m2_unwrapped","no_memory","complete"])
           | need(["unwrapped_eval_best_cold","e3_m2_unwrapped","role_swapped","complete"])
+          | need(["unwrapped_eval_best_cold","e2_freerun","natural_eos"])
+          | need(["unwrapped_eval_best_cold","e2_freerun","fourgram_loops"])
+          | need(["config","artifact_bytes"])
           | need(["config","lookback"])
           | need(["config","lookback_table_values"]))
     | "ok"'
-  jq -e -r "$FIELDS" "$RC0" > /dev/null
-  jq -e -r "$FIELDS" "$RLB" > /dev/null
+  for REP in "$RC0" "$RLB"; do
+    if ! jq -e -r "$FIELDS" "$REP" > /dev/null; then
+      echo "SMOKE_FAILED: a report field the sheet reads is missing in $REP" >&2
+      exit 1
+    fi
+  done
   if [[ "$(jq -r '.config.lookback' "$RC0")" != "false" || "$(jq -r '.config.lookback_table_values' "$RC0")" != "0" ]]; then
     echo "SMOKE_FAILED: the control report says it has a look-back table" >&2
     exit 1

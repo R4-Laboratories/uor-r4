@@ -219,6 +219,17 @@ mod tests {
     }
 
     #[test]
+    fn an_end_of_reply_token_does_not_start_a_new_conversation() {
+        // A chat prefix holds end-of-reply tokens (id 1) between the turns of one conversation.
+        // Only a start token (id 0) forgets: `5 6` was followed by the end token the first time.
+        let mut look = ConversationLookback::new();
+        let reads: Vec<Option<LookbackRead>> =
+            [0u16, 5, 6, 1, 5, 6].iter().map(|&t| look.observe(t)).collect();
+        assert!(reads[..5].iter().all(Option::is_none));
+        assert_eq!(reads[5], Some(LookbackRead { token: 1, order: 2, source: 3 }));
+    }
+
+    #[test]
     fn stream_rows_equal_step_by_step_rows_and_ignore_what_came_before_a_start() {
         let tail = [0u16, 1, 2, 3, 1, 2, 3, 1, 2];
         let alone = lookback_rows_for_stream(&tail, 64);
