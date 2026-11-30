@@ -1,13 +1,13 @@
 {
   "names": ["Mara", "Tomas", "Elena", "Jonah", "Priya", "Felix", "Nadia", "Owen", "Lena", "Hugo", "Iris", "Caleb", "Rosa", "Milo", "Ada", "Theo"],
   "pools": {
-    "food":       {"A": ["bread", "cake", "pie", "soup", "rice", "eggs", "fruit", "honey"],
+    "food":       {"A": ["bread", "cake", "pie", "soup", "rice", "eggs", "fruit", "honey", "fish", "meat", "corn", "tea", "milk", "juice"],
                    "B": ["cookies", "pizza", "cherries", "cheese", "apples", "berries", "nuts", "chocolate", "candy", "sandwiches", "salad", "carrots", "chicken", "jam", "butter", "pasta"]},
-    "colour":     {"A": ["green", "yellow", "blue", "red", "white", "black", "brown"],
+    "colour":     {"A": ["green", "yellow", "blue", "red", "white", "black", "brown", "rose", "sand", "dark", "bright"],
                    "B": ["pink", "purple", "orange", "gray", "cream", "olive", "peach", "lime"]},
-    "animal":     {"A": ["dog", "cat", "horse", "goat", "rabbit", "parrot", "sheep", "duck"],
+    "animal":     {"A": ["dog", "cat", "horse", "goat", "rabbit", "parrot", "sheep", "duck", "mule", "bull", "bat", "rat", "turkey", "puppy", "kitten", "spider", "bird", "bee"],
                    "B": ["fox", "wolf", "bear", "mouse", "owl", "deer", "pig", "cow", "frog", "snake", "swan", "lion", "tiger", "seal", "whale", "shark", "monkey", "pony", "zebra", "panda", "crab", "dove", "goose", "squirrel"]},
-    "material":   {"A": ["oak", "glass", "stone", "wood"],
+    "material":   {"A": ["oak", "glass", "stone", "wood", "ash", "cloth", "ice"],
                    "B": ["gold", "metal", "pine", "clay", "bone", "lead", "wool", "paper"]},
     "instrument": {"A": ["piano", "violin", "guitar"],
                    "B": ["flute", "drum", "trumpet", "horn", "organ", "bell", "pipe", "whistle"]}

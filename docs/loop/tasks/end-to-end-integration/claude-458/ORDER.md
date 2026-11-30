@@ -25,7 +25,7 @@ The M2 headline: complete correct replies. Gate 0b asks whether the merged causa
 
 - **Data.** The lab's reading: "the same natural style as Gate 0" is met by templated prose.
   - `gate0b-data` (Rust, in `claude-457/butterfly-v4`) expands `claude-458/gate0b/templates.json` into conversations: 16 passage templates over 5 value categories, 16 names.
-  - **Pool A (train):** 256 passages × 2 versions.
+  - **Pool A (train):** 512 passages × 2 versions (32 per template), widened from 256 so a trunk cannot fit training by choosing among a few known answers.
   - **Pool B (held-out):** 32 passages × 2 versions, giving 64 fact turns and 32 partner pairs.
   - Every value is one whole-word token. The generator fails closed unless the Pool A and Pool B fact-value token sets are disjoint. It also reports Pool B fact tokens found anywhere in a Pool A reply. At generation both counts are `0`.
 - **Fine-tune.** `gate0b-train`: minibatches in a seeded epoch order, the same batches for both arms.
