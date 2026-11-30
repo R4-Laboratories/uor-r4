@@ -1,4 +1,4 @@
-//! claude-460: score one saved `UORBFY04` file on the frozen M2 panel `m2-fresh256` through the
+//! claude-461: score one saved `UORBFY04` file on the frozen M2 panel `m2-fresh256` through the
 //! client's own operator (the prepared CPU path, greedy, cap 48), with the panel's grader
 //! unchanged: `FrozenAnswers::accepts` on the reply text (one leading space stripped, as
 //! `DialogueProtocol::reply_text` does) and a natural EOS. Three arms, as claude-454 ran them:
@@ -141,7 +141,7 @@ pub fn cmd_fresh256_replay(args: &[String]) -> Res<()> {
     let ckpt = PathBuf::from(flag_val(args, "--ckpt")?);
     let tok = load_tokenizer(&PathBuf::from(flag_val(args, "--tokenizer")?))?;
     let out = PathBuf::from(flag_val(args, "--out")?);
-    let unit = opt_flag(args, "--unit").unwrap_or_else(|| "claude-460".to_owned());
+    let unit = opt_flag(args, "--unit").unwrap_or_else(|| "claude-461".to_owned());
     let conv_dir = opt_flag(args, "--conv-dir").map(PathBuf::from);
     if out.exists() || conv_dir.as_ref().is_some_and(|d| d.exists()) {
         return Err("refusing to overwrite an existing output".to_owned());

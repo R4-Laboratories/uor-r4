@@ -1,4 +1,4 @@
-//! claude-460 held-out fact sets for the Gate 0c `kv-ptr` file, in the Gate 0b row format, so
+//! claude-461 held-out fact sets for the Gate 0c `kv-ptr` file, in the Gate 0b row format, so
 //! `gate0b-replay --split M|W|P` scores them unchanged.
 //!
 //! - `M`: one dictionary word that the tokenizer splits into two or more tokens, in the 16
@@ -236,7 +236,7 @@ pub fn cmd_gate0d_data(args: &[String]) -> Res<()> {
         json!({"min": n.iter().min(), "max": n.iter().max(), "sum": n.iter().sum::<usize>(), "rows": n.len()})
     };
     let doc = json!({
-        "unit": "claude-460", "what": "gate0d-data", "seed": seed,
+        "unit": "claude-461", "what": "gate0d-data", "seed": seed,
         "templates_sha256": sha256_hex(&tb), "prose_sha256": sha256_hex(&pb), "gate0c_data_sha256": sha256_hex(&db),
         "tokenizer_sha256": tok_sha, "dict": dict_path.display().to_string(), "dict_sha256": sha256_hex(&wb),
         "multi_token_candidates": multi.len(), "dropped": dropped,

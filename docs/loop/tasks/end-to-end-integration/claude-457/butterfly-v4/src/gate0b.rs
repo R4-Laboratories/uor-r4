@@ -243,7 +243,7 @@ pub(crate) fn overlap_check(tok: &ByteBpeTokenizer, rows: &[Row]) -> Res<Value> 
 pub(crate) fn load_split(path: &Path, split: &str) -> Res<(Vec<Row>, Vec<Conv>, String)> {
     let bytes = fs::read(path).map_err(|e| format!("read {}: {e}", path.display()))?;
     let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("data: {e}"))?;
-    // Gate 0b/0c files record a zero Pool A/B fact-token overlap; claude-460 held-out files
+    // Gate 0b/0c files record a zero Pool A/B fact-token overlap; claude-461 held-out files
     // (`gate0d-data`) record a zero overlap by word with the Gate 0c pools.
     if v["overlap"]["fact_token_intersection"].as_u64() != Some(0)
         && v["overlap"]["held_out_word_intersection"].as_u64() != Some(0)
@@ -373,7 +373,7 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
         let h2 = r2.stop == "eos" && r2.text == c.partner;
         fact_hits += usize::from(h1);
         partner_hits += usize::from(h2);
-        // claude-460 diagnostic (not the grader): the fact reply contains this version's value
+        // claude-461 diagnostic (not the grader): the fact reply contains this version's value
         // and not the pair mate's, whatever the frame around it.
         let copied = value_copied_in(&r1.text, &c.fact_words, &convs[ci ^ 1].fact_words);
         value_copied += usize::from(copied);
@@ -501,7 +501,7 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
     Ok(())
 }
 
-/// claude-460 diagnostic: `reply` contains `own` and not `mate` (unless `mate` is inside `own`).
+/// claude-461 diagnostic: `reply` contains `own` and not `mate` (unless `mate` is inside `own`).
 pub(crate) fn value_copied_in(reply: &str, own: &str, mate: &str) -> bool {
     reply.contains(own) && (own.contains(mate) || !reply.contains(mate))
 }

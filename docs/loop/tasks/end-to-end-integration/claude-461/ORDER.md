@@ -1,4 +1,4 @@
-# ORDER: end-to-end-integration, claude-460 (score the Gate 0c `kv-ptr` file on `m2-fresh256` and on held-out multi-token and prose facts)
+# ORDER: end-to-end-integration, claude-461 (score the Gate 0c `kv-ptr` file on `m2-fresh256` and on held-out multi-token and prose facts)
 
 Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end-integration.md). References #24. Follows [claude-459](../claude-459/REPORT.md), where Gate 0c passed.
 
@@ -48,7 +48,7 @@ The lab's readings are marked.
 ## Scope
 
 - `docs/loop/tasks/end-to-end-integration/claude-457/butterfly-v4/src/**`: the `fresh256-replay` and `gate0d-data` subcommands, and the loader tweak `gate0b-replay` needs.
-- `docs/loop/tasks/end-to-end-integration/claude-460/**`.
+- `docs/loop/tasks/end-to-end-integration/claude-461/**`.
 - `docs/research/notebook/m4-serving.md` (one row).
 
 ## Stop list
