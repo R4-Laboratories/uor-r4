@@ -12941,13 +12941,16 @@
       "version": "edit"
     }
   ],
-  "cpu_ms": 7356,
+  "cpu_ms": 7643,
   "cpu_steps": 6234,
-  "cpu_tok_per_s_x1000": 847471,
+  "cpu_tok_per_s_x1000": 815648,
+  "decode_ns": 2133569165,
+  "decode_tok_per_s_x1000": 812722,
+  "decode_tokens": 1734,
   "eos_count": 7,
   "fact_hits": 0,
   "gpu": {
-    "positions": 6194,
+    "positions": 6234,
     "read_diffs": 0,
     "token_diffs": 0
   },
@@ -12955,6 +12958,7 @@
   "partner_hits": 0,
   "replay_digest": "8ce006cd0a64234e3d93899b1ad0b004630b9578b12947a9d6e4e124977243f7",
   "replies": 40,
+  "threads": "one: the prepared path runs on the calling thread",
   "unit": "claude-457",
   "what": "gate0-replay"
 }

@@ -20,6 +20,11 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
   - `swap`: the read, trained with each pair's two fact answers exchanged (the original passage taught the edited fact and the reverse); scored on the true facts.
 - **Fixed numbers:** one full batch of 20 conversations per step, `600` steps, the trainer's SFT learning-rate line from `lr_q8 = 8192` (`2048` down to `256`), `--sft-eos-shift 2` (the `4x` EOS weight of `f0`'s own SFT), `wd_shift 20`, `eps 16`, seed `20261130`. Every weight trains (trunk, head, read); fresh AdamW state (the saved file carries none).
 - **Score.** Each conversation self-fed, greedy, cap `48`, through `uor-chat --butterfly-v4` (the ordinary client), turn 2 fed the client's own turn-1 reply; exact match of the reply text through natural EOS. `gate0-replay` (the prepared CPU path, the client's operator) must give the same 40 replies.
+- **Commands**, from `~/work/claude/c457/gate0` on Wick, `B` the CUDA build, `F0` the saved file, `P` `passages.json`, `T` the pinned `tokenizer.json`, for each `ARM` in `kv nokv swap`:
+  - `$B gate0-train --base $F0 --base-sha256 8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90f --passages $P --tokenizer $T --arm $ARM --steps 600 --lr-q8 8192 --sft-eos-shift 2 --wd-shift 20 --eps 16 --seed 20261130 --out-ckpt $ARM.uorbfy04 --out-report $ARM-train.json`
+  - `$B gate0-replay --ckpt $ARM.uorbfy04 --passages $P --tokenizer $T --out $ARM-replay.json --gpu`, then the same without `--gpu` on the M1 (one core, `/usr/bin/time -l` for resident bytes); the replay digests must match.
+  - The 40 client replies: `uor-chat --butterfly-v4` built from this branch, turn 2 given the client's own turn-1 reply; they must equal the replay's.
+- **Fail-closed checks inside both commands:** every training document extends the client's turn-1 and turn-2 prefixes token for token, and its loss mask is exactly the two replies plus their EOS (`check_train_matches_client`); every user range decodes to the space and the content. The GPU replay checks every CPU choice including each reply's stop decision; a negative run (`--neg-corrupt-stop`) must report non-zero token diffs.
 - **Source.** `claude-457/butterfly-v4` at the commit that adds this sheet; the build and kernels are those of `audit-2` (cubin SHA-256 `01fe3b89d2f7be83f95435ab40a0dbc9f0ff8c15fcc37b0afd4916368b279826`).
 
 ## 3. Gates before training, and budget
@@ -32,6 +37,7 @@ Lab: claude. Item: [End-to-end integration](../../../../../roadmap/items/end-to-
 ## 4. Decision rules
 
 - **PASS** only if all hold: `kv` `20/20` fact and `20/20` partner replies; `nokv` below `20/20` true fact replies; `swap` below `20/20` true fact replies; `0` token and read diffs between CUDA, Wick CPU and the M1 on all 40 `kv` replies (the replay digest and `--gpu` counts); M1 one-core decode tok/s and resident bytes reported.
+- **What a PASS claims.** The owner's bar shows that the read was needed: with it the model answers all 40, without it (`nokv`) it does not. The stronger claim, that the read copies the fact from the passage, is made only if, at every one of the 20 `kv` fact replies, the step that chooses the first token of the changed words puts at least half its read weight (`fact_mass_q15 >= 16384`) on the passage's fact tokens. If that check misses, the REPORT says "the read was needed" and not "the read copies the fact". Either way it is reported for all 20.
 - **FAIL**: anything else. Stop. Report the failed replies verbatim, the read's top-8 positions and weights on the fact span against distractors, whether the failure is key addressing, value readout or EOS margin, and what the lab does not understand. No further variant.
 - **On PASS**, stop after merging and propose one test to the owner: held-out novel facts on the same model.
 

@@ -110,9 +110,13 @@ fn encode_prompt(tok: &ByteBpeTokenizer, turns: &[(&'static str, &str)]) -> Res<
 }
 
 /// Prompt positions whose token bytes overlap `words` inside the last user message.
-fn fact_positions(tok: &ByteBpeTokenizer, prompt: &[u16], user: &std::ops::Range<usize>, content: &str, words: &str) -> Vec<usize> {
+fn fact_positions(tok: &ByteBpeTokenizer, prompt: &[u16], user: &std::ops::Range<usize>, content: &str, words: &str) -> Res<Vec<usize>> {
     // The encoder writes the content as " {content}": byte 0 of the user range is that space.
-    let Some(start) = content.find(words) else { return Vec::new() };
+    let ids: Vec<u32> = prompt[user.clone()].iter().map(|&t| u32::from(t)).collect();
+    if tok.decode_bytes(&ids) != format!(" {content}").into_bytes() {
+        return Err("the user range does not decode to the space and the content".to_owned());
+    }
+    let start = content.find(words).ok_or("fact words not in the user message")?;
     let (lo, hi) = (start + 1, start + 1 + words.len());
     let mut out = Vec::new();
     let mut at = 0usize;
@@ -123,7 +127,39 @@ fn fact_positions(tok: &ByteBpeTokenizer, prompt: &[u16], user: &std::ops::Range
         }
         at += n;
     }
-    out
+    Ok(out)
+}
+
+/// Fail-closed before training and scoring: the training document must extend the client's own
+/// prefixes token for token, and its loss mask must cover exactly each reply's tokens and EOS.
+fn check_train_matches_client(tok: &ByteBpeTokenizer, c: &Conv, doc: &[u16], mask: &[u8]) -> Res<()> {
+    let bad = |what: &str| Err(format!("{} {}: {what}", c.id, c.version));
+    let (p1, _) = encode_prompt(tok, &[("user", c.user1.as_str())])?;
+    let (p3, _) = encode_prompt(
+        tok,
+        &[("user", c.user1.as_str()), ("assistant", c.trained_fact.as_str()), ("user", c.q2.as_str())],
+    )?;
+    if !doc.starts_with(&p1) || !doc.starts_with(&p3) || mask.len() != doc.len() {
+        return bad("a client prefix is not a prefix of the training document");
+    }
+    let e1 = p1.len() + doc[p1.len()..].iter().position(|&t| t == EOS_ID).ok_or("no EOS after turn 1")?;
+    let reply_text = |span: &[u16]| {
+        let ids: Vec<u32> = span.iter().map(|&t| u32::from(t)).collect();
+        let raw = tok.decode(&ids);
+        raw.strip_prefix(' ').unwrap_or(&raw).to_owned()
+    };
+    let ones = |r: std::ops::Range<usize>| mask[r].iter().all(|&m| m == 1);
+    let zeros = |r: std::ops::Range<usize>| mask[r].iter().all(|&m| m == 0);
+    if !zeros(0..p1.len()) || !ones(p1.len()..e1 + 1) || !zeros(e1 + 1..p3.len()) || !ones(p3.len()..doc.len()) {
+        return bad("the loss mask is not exactly the two replies and their EOS");
+    }
+    if reply_text(&doc[p1.len()..e1]) != c.trained_fact || reply_text(&doc[p3.len()..doc.len() - 1]) != c.partner {
+        return bad("a masked span does not decode to its reply");
+    }
+    if doc[doc.len() - 1] != EOS_ID || e1 + 1 > p3.len() {
+        return bad("document does not end in EOS after turn 2");
+    }
+    Ok(())
 }
 
 /// One self-fed reply, greedy, the client's stop rules: EOS ends it, BOS is invalid, `cap` tokens.
@@ -138,6 +174,8 @@ struct Reply {
     /// Per position: the read's picked entry positions and weights (empty without the read).
     reads: Vec<Vec<(usize, i32)>>,
     steps: usize,
+    /// Wall time of the emission loop only (decode, not prompt prefill).
+    decode_ns: u128,
 }
 
 fn reply(prepared: &ButterflyV4Prepared, tok: &ByteBpeTokenizer, prompt: Vec<u16>, cap: usize) -> Res<Reply> {
@@ -158,6 +196,7 @@ fn reply(prepared: &ButterflyV4Prepared, tok: &ByteBpeTokenizer, prompt: Vec<u16
     }
     let mut emitted = Vec::new();
     let mut stop = "cap";
+    let t_dec = Instant::now();
     for _ in 0..cap {
         if next == EOS_ID {
             stop = "eos";
@@ -171,11 +210,12 @@ fn reply(prepared: &ButterflyV4Prepared, tok: &ByteBpeTokenizer, prompt: Vec<u16
         next = prepared.step_greedy(next, &mut s).map_err(|e| e.to_string())?;
         record(&s, next);
     }
+    let decode_ns = t_dec.elapsed().as_nanos();
     let ids: Vec<u32> = emitted.iter().map(|&t| u32::from(t)).collect();
     let raw = tok.decode(&ids);
     let text = raw.strip_prefix(' ').unwrap_or(&raw).to_owned();
     let steps = prompt.len() + emitted.len();
-    Ok(Reply { prompt, emitted, stop, text, greedy, reads, steps })
+    Ok(Reply { prompt, emitted, stop, text, greedy, reads, steps, decode_ns })
 }
 
 fn reads_json(r: &Reply, tok: &ByteBpeTokenizer, fact_pos: &[usize]) -> Value {
@@ -216,18 +256,23 @@ pub fn cmd_gate0_replay(args: &[String]) -> Res<()> {
 
     let t0 = Instant::now();
     let mut steps = 0usize;
+    let (mut dec_tokens, mut dec_ns) = (0usize, 0u128);
     let mut results = Vec::new();
     let mut seqs: Vec<Reply> = Vec::new();
     let (mut fact_hits, mut partner_hits, mut eos) = (0, 0, 0);
     for c in &convs {
         let (p1, u1) = encode_prompt(&tok, &[("user", c.user1.as_str())])?;
-        let fp1 = fact_positions(&tok, &p1, &u1, &c.user1, &c.fact_words);
+        let (doc, mask) = encode_training(&tok, c)?;
+        check_train_matches_client(&tok, c, &doc, &mask)?;
+        let fp1 = fact_positions(&tok, &p1, &u1, &c.user1, &c.fact_words)?;
         let r1 = reply(&prepared, &tok, p1, cap)?;
         let turns2 = [("user", c.user1.as_str()), ("assistant", r1.text.as_str()), ("user", c.q2.as_str())];
         let (p2, _) = encode_prompt(&tok, &turns2)?;
         // The passage sits at the same positions in the second prompt (same prefix).
         let r2 = reply(&prepared, &tok, p2, cap)?;
         steps += r1.steps + r2.steps;
+        dec_tokens += r1.emitted.len() + r2.emitted.len();
+        dec_ns += r1.decode_ns + r2.decode_ns;
         let h1 = r1.stop == "eos" && r1.text == c.fact;
         let h2 = r2.stop == "eos" && r2.text == c.partner;
         fact_hits += usize::from(h1);
@@ -255,6 +300,14 @@ pub fn cmd_gate0_replay(args: &[String]) -> Res<()> {
 
     let mut gpu_json = Value::Null;
     if has_flag(args, "--gpu") {
+        // Negative gate: change every reply's recorded stop decision; the GPU check must see it.
+        if has_flag(args, "--neg-corrupt-stop") {
+            for r in seqs.iter_mut() {
+                if let Some(g) = r.greedy.last_mut() {
+                    *g ^= 7;
+                }
+            }
+        }
         gpu_json = gpu_replay(&model, &seqs)?;
     }
     let report = json!({
@@ -262,6 +315,9 @@ pub fn cmd_gate0_replay(args: &[String]) -> Res<()> {
         "checkpoint_sha256": ckpt_sha, "has_read": model.kv.is_some(), "cap": cap,
         "fact_hits": fact_hits, "partner_hits": partner_hits, "eos_count": eos, "replies": 2 * convs.len(),
         "cpu_steps": steps, "cpu_ms": secs_ms as u64, "cpu_tok_per_s_x1000": (steps as u128 * 1_000_000 / secs_ms) as u64,
+        "decode_tokens": dec_tokens, "decode_ns": dec_ns as u64,
+        "decode_tok_per_s_x1000": (dec_tokens as u128 * 1_000_000_000_000 / dec_ns.max(1)) as u64,
+        "threads": "one: the prepared path runs on the calling thread",
         "artifact_bytes": bytes.len(),
         "replay_digest": digest,
         "gpu": gpu_json,
@@ -270,8 +326,9 @@ pub fn cmd_gate0_replay(args: &[String]) -> Res<()> {
     fs::write(&out, serde_json::to_vec_pretty(&report).map_err(|e| e.to_string())?)
         .map_err(|e| format!("write {}: {e}", out.display()))?;
     println!(
-        "[gate0-replay] ckpt={ckpt_sha} fact={fact_hits}/20 partner={partner_hits}/20 eos={eos}/40 digest={digest} cpu_tok/s={:.1}",
-        steps as f64 * 1000.0 / secs_ms as f64
+        "[gate0-replay] ckpt={ckpt_sha} fact={fact_hits}/20 partner={partner_hits}/20 eos={eos}/40 digest={digest} all_steps_tok/s={:.1} decode_tok/s={:.1}",
+        steps as f64 * 1000.0 / secs_ms as f64,
+        dec_tokens as f64 * 1e9 / dec_ns.max(1) as f64
     );
     Ok(())
 }
@@ -279,7 +336,12 @@ pub fn cmd_gate0_replay(args: &[String]) -> Res<()> {
 #[cfg(feature = "cuda")]
 fn gpu_replay(model: &ButterflyV4Model, seqs: &[Reply]) -> Res<Value> {
     use uor_r4_native_vector::butterfly_kvread::KV_TOP_K;
-    let full: Vec<Vec<u16>> = seqs.iter().map(|r| r.prompt.iter().chain(&r.emitted).copied().collect()).collect();
+    // Each sequence ends with the CPU's last greedy choice (the stop decision: EOS, BOS or the
+    // proposal after the cap), so the GPU checks every choice the CPU made, the stop included.
+    let full: Vec<Vec<u16>> = seqs
+        .iter()
+        .map(|r| r.prompt.iter().chain(&r.emitted).chain(r.greedy.last()).copied().collect())
+        .collect();
     let max_len = full.iter().map(Vec::len).max().unwrap_or(1);
     let adam = uor_r4_native_vector::butterfly_rotor_v4::ButterflyV4AdamState::zeros_for(model);
     let gpu = crate::cuda_backend::gpu::CudaV4ButterflyEngine::new(model, &adam, 1, max_len)?;
@@ -333,7 +395,7 @@ pub fn cmd_gate0_train(args: &[String]) -> Res<()> {
     let arm = flag_val(args, "--arm")?;
     let out_ckpt = PathBuf::from(flag_val(args, "--out-ckpt")?);
     let out_report = PathBuf::from(flag_val(args, "--out-report")?);
-    let steps: u64 = opt_flag(args, "--steps").and_then(|s| s.parse().ok()).unwrap_or(400);
+    let steps: u64 = opt_flag(args, "--steps").and_then(|s| s.parse().ok()).unwrap_or(600);
     let lr_q8: i32 = opt_flag(args, "--lr-q8").and_then(|s| s.parse().ok()).unwrap_or(8_192);
     let eos_shift: u32 = opt_flag(args, "--sft-eos-shift").and_then(|s| s.parse().ok()).unwrap_or(2);
     let wd_shift: u32 = opt_flag(args, "--wd-shift").and_then(|s| s.parse().ok()).unwrap_or(20);
@@ -359,6 +421,9 @@ pub fn cmd_gate0_train(args: &[String]) -> Res<()> {
 
     let convs = load_convs(&passages, arm == "swap")?;
     let docs: Vec<(Vec<u16>, Vec<u8>)> = convs.iter().map(|c| encode_training(&tok, c)).collect::<Res<_>>()?;
+    for (c, (t, m)) in convs.iter().zip(&docs) {
+        check_train_matches_client(&tok, c, t, m)?;
+    }
     let stride = docs.iter().map(|d| d.0.len()).max().unwrap_or(2);
     let batch = docs.len();
     let mut toks = vec![0u16; batch * stride];
