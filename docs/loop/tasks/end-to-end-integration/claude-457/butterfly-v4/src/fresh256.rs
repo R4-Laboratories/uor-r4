@@ -187,10 +187,10 @@ pub fn cmd_fresh256_replay(args: &[String]) -> Res<()> {
             let r = reply(&prepared, &tok, prompt, 48)?;
             let ok = r.stop == "eos" && c.answers.accepts(&r.text);
             // Diagnostic only (not the grader): an accepted answer's value text, without its
-            // final full stop, appears in the reply.
+            // final full stop, appears in the reply as whole words.
             let has_value = c.answers.accepted.iter().any(|a| {
                 let v = a.trim_end_matches('\n').trim_end_matches('.');
-                !v.is_empty() && r.text.contains(v)
+                crate::gate0b::contains_words(&r.text, v)
             });
             complete += usize::from(ok);
             eos += usize::from(r.stop == "eos");

@@ -48,7 +48,7 @@ Lab: claude. Date: 2026-11-30 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
     - `fact_pairs_both_exact`.
     - `value_copied`: the reply contains its own value and not the mate's. This is a diagnostic, not a grader.
     - `forced_fact_step`: teacher-forced to the first token where the pair's values differ. It reports the gate, the read's mass on the passage's value tokens, and whether the argmax is the expected token.
-- **M1:** the `kv-ptr` panel digest is recomputed on the M1 laptop with the same binary source and must equal Wick's.
+- **M1:** on the M1 laptop, from the same commit, built without CUDA: `butterfly-v4 fresh256-replay --unit claude-461 --ckpt kv-ptr.uorbfy04 --inputs inputs.json --labels labels.json --tokenizer tokenizer.json --out m1-kv-ptr-panel.json`. The run must report its `replay_digest` equal to Wick's `summary-panel.json` `.["kv-ptr"].digest`; the digest covers all three arms.
 
 ## 3. Budget
 
@@ -86,11 +86,11 @@ Lab: claude. Date: 2026-11-30 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
    - The failure is classified by `value_in_reply`:
      - high `value_in_reply` with low complete means a frame or format miss;
      - low on both means no copy.
-3. **Multi-token copy (M):** `kv-ptr` `fact_hits ≥ 32/64` and ≥ `nokv` + 20 reads as "the pointer copies multi-token spans in trained frames". Fewer reads as not shown.
+3. **Multi-token copy (M):** `kv-ptr` `fact_hits ≥ 32/64` and ≥ max(`nokv`, `kv-ptr-ablated`) + 20 reads as "the pointer copies multi-token spans in trained frames". Fewer reads as not shown.
    - `forced_fact_step.argmax_is_expected` is reported beside it. It separates "the first differing token was copied" from "the span was completed".
 4. **Two-word values (W):** the same thresholds as M.
-5. **New frames (P):** `value_copied ≥ 32/64` and ≥ `nokv` + 20 reads as "the copy carries to new prose". Exact `fact_hits` is reported beside it.
-6. **Controls.** If `nokv` or `kv-ptr-ablated` comes within 10 of `kv-ptr` on a measure, `kv-ptr`'s number on it is not credited to the pointer.
+5. **New frames (P):** `value_copied ≥ 32/64` and ≥ max(`nokv`, `kv-ptr-ablated`) + 20 reads as "the copy carries to new prose". Exact `fact_hits` is reported beside it.
+6. **Controls.** Rules 3–5 already require a margin of 20 over the better control. On the panel, a `kv-ptr` number within 10 of either control is not credited to the pointer.
 
 ## 5. Rival explanations and falsifiers
 
@@ -100,10 +100,10 @@ Lab: claude. Date: 2026-11-30 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
     - `forced_fact_step` is high;
     - `value_copied` stays near `fact_hits`.
   - Falsified if M `fact_hits` ≥ 32/64.
+  - Supported if M `fact_hits` < 32/64 and `forced_fact_step.argmax_is_expected` is at least 48/64 (the first differing token copies; the span does not).
 - **R2: the read follows the passage, so after copying token *i* the next query matches the key of token *i*+1 (an induction-like pattern).**
   - Under R2, M is near Pool B's 59/64 and W is lower only by span length.
-  - Falsified if M `fact_hits` < 32/64.
-- **R3: the copy needs a trained reply frame.**
+  - Supported only if M `fact_hits` ≥ 50/64 and W `fact_hits` ≥ 32/64. Falsified if M `fact_hits` < 32/64. From 32 to 49, neither R1 nor R2 is supported.- **R3: the copy needs a trained reply frame.**
   - Under R3, P `value_copied` falls well below Pool B's 59/64 and P exact is near 0.
   - Falsified if P `value_copied` ≥ 48/64.
 - **R4: the panel miss is format, not memory.**

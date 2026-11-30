@@ -16,9 +16,13 @@ mkdir -p "$RUN"; cd "$RUN"
 # The claude-459 checkpoints, by pinned sha (REPORT.md of claude-459).
 declare -A PIN=(
   [kv-ptr]=672d5f377e30943fea68277b8f37ad6841151a1bcabf973d4d0cc2c4c1f38e1e
+  [nokv]=e7836ee0e154ff6bfd067b0ee9e52f4ec4be3380f8a34fbf9538da0c330441af
+  [kv-ptr-ablated]=25f73e2ad9a19ebec9dc47b1b977a01dbef8f79a5e3833481ce9c46d52febfd5
 )
-got=$(sha256sum "$C/kv-ptr.uorbfy04" | cut -c1-64)
-[[ $got == "${PIN[kv-ptr]}" ]] || { echo "kv-ptr sha $got is not the pinned file" >&2; exit 2; }
+for ARM in kv-ptr nokv kv-ptr-ablated; do
+  got=$(sha256sum "$C/$ARM.uorbfy04" | cut -c1-64)
+  [[ $got == "${PIN[$ARM]}" ]] || { echo "$ARM sha $got is not the pinned file" >&2; exit 2; }
+done
 sha256sum "$C"/kv-ptr.uorbfy04 "$C"/nokv.uorbfy04 "$C"/kv-ptr-ablated.uorbfy04 "$P" "$T" "$PANEL"/inputs.json "$PANEL"/labels.json > inputs.sha256
 nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu --format=csv > gpu-before.csv
 gpu_ok() { # report.json label

@@ -502,8 +502,18 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
 }
 
 /// claude-461 diagnostic: `reply` contains `own` and not `mate` (unless `mate` is inside `own`).
+/// `needle` occurs in `hay` as whole words: no letter or digit right before or after it.
+pub(crate) fn contains_words(hay: &str, needle: &str) -> bool {
+    !needle.is_empty()
+        && hay.match_indices(needle).any(|(i, _)| {
+            let before = hay[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
+            let after = hay[i + needle.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric());
+            before && after
+        })
+}
+
 pub(crate) fn value_copied_in(reply: &str, own: &str, mate: &str) -> bool {
-    reply.contains(own) && (own.contains(mate) || !reply.contains(mate))
+    contains_words(reply, own) && (contains_words(own, mate) || !contains_words(reply, mate))
 }
 
 /// One teacher-forced step: the prompt, then `forced` (the expected reply before the fact step);
@@ -687,6 +697,9 @@ mod tests {
         assert!(!value_copied_in("The lane was called preloan tardily.", "preloan", "tardily"));
         assert!(!value_copied_in("The lane was called pre.", "preloan", "tardily"));
         assert!(value_copied_in("It is cold rain.", "cold rain", "cold"));
+        assert!(!value_copied_in("He scolded them.", "cold", "warm"));
+        assert!(value_copied_in("It was cold.", "cold", "colder"));
+        assert!(!value_copied_in("It was cold, then colder.", "cold", "colder"));
     }
 
     #[test]
