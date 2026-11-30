@@ -13,6 +13,7 @@ mod cuda_backend;
 #[allow(dead_code, clippy::identity_op, clippy::manual_is_multiple_of)]
 #[path = "../../../../../../../crates/uor-r4-integer/src/lawful_likelihood.rs"]
 mod lawful_likelihood;
+mod gate0;
 
 #[allow(dead_code, unused_imports)]
 use cuda_backend::FlatV4AdamWBuffers;
@@ -32,6 +33,7 @@ use std::time::Instant;
 #[cfg(feature = "cuda")]
 use uor_r4_core::answer_oracle::FrozenAnswers;
 #[cfg(any(feature = "cuda", test))]
+#[cfg(feature = "cuda")]
 use uor_r4_native_vector::butterfly_kvread::KV_TOP_K;
 use uor_r4_native_vector::butterfly_rotor::build_frequency_balanced_vocab_perm;
 use uor_r4_native_vector::butterfly_rotor::{isqrt_u128, splitmix64, LossKind, HIER_VOCAB};
@@ -47,7 +49,6 @@ use uor_r4_tokenizer::dialogue::{DialogueProtocol, Message};
 #[cfg(feature = "cuda")]
 use uor_r4_tokenizer::ByteBpeTokenizer;
 
-#[cfg(feature = "cuda")]
 const EOS_ID: u16 = 1;
 const UORT_HEADER_BYTES: usize = 64;
 #[cfg(feature = "cuda")]
@@ -60,7 +61,6 @@ const BAR_A_CONTEXT: usize = 384;
 const BAR_A_WINDOWS: usize = 512;
 #[cfg(feature = "cuda")]
 const BAR_A_STRIDE: usize = 12_098;
-#[cfg(feature = "cuda")]
 const PIN_TOKENIZER_SHA256: &str =
     "a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377";
 #[cfg(feature = "cuda")]
@@ -1083,6 +1083,20 @@ fn cmd_finite(args: &[String]) -> Res<()> {
             loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
             reset_on_bos: true,
             sft_eos_shift: 0,
+            carry_chunks: 2,
+            kv: true,
+        },
+        // The shape of `f0` itself (claude-448 band 0), the model Gate 0 fine-tunes.
+        ParityCase {
+            name: "v4_d1024_l6_reglu4_h8sk16_kv_live_f0_shape",
+            dim: 1024,
+            layers: 6,
+            reglu_branches: 4,
+            pkm_heads: 8,
+            sub_keys: 16,
+            loss_kind: LossKind::HuiBelkinRescaledSquare { pos_weight_k: 64 },
+            reset_on_bos: true,
+            sft_eos_shift: 2,
             carry_chunks: 2,
             kv: true,
         },
@@ -2497,12 +2511,15 @@ fn main() -> Res<()> {
     }
     match args[1].as_str() {
         "bench-cpu" => cmd_bench_cpu(&args[2..]),
+        "gate0-replay" => gate0::cmd_gate0_replay(&args[2..]),
+        #[cfg(feature = "cuda")]
+        "gate0-train" => gate0::cmd_gate0_train(&args[2..]),
         #[cfg(feature = "cuda")]
         "finite" => cmd_finite(&args[2..]),
         #[cfg(feature = "cuda")]
         "train-int" => cmd_train_int(&args[2..]),
         #[cfg(not(feature = "cuda"))]
-        "finite" | "train-int" => {
+        "finite" | "train-int" | "gate0-train" => {
             Err("rebuild with --features cuda to run GPU commands".to_owned())
         }
         other => Err(format!("unknown subcommand `{other}`")),

@@ -74,6 +74,6 @@ test "$pass" = true
 
 echo "=== Gate 2: finite GPU-vs-CPU parity ==="
 "$BIN" finite --out "$OUT_DIR/evidence/finite.json"
-jq -e '.pass == true and ([.cases[] | select(.kv == true)] | length) == 8
+jq -e '.pass == true and ([.cases[] | select(.kv == true)] | length) == 12
        and ([.cases[] | select(.kv == true) | .reads_nonempty] | min) > 0' "$OUT_DIR/evidence/finite.json"
 echo "AUDIT_PASS $OUT_DIR"
