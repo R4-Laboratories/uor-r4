@@ -107,6 +107,317 @@ pub fn kv_residual_add(x: &mut [i32], o_gain_q12: &[i16], r: &[i32]) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// The read as a model component: parameters, per-sequence memory, forward, backward.
+// ---------------------------------------------------------------------------
+
+use crate::butterfly_rotor::{ButterflyLinear, ButterflyLinearGrad, Q12_ONE};
+use crate::butterfly_rotor_v3::{rmsnorm_backward_fast_q15, rmsnorm_forward_fast_q15};
+use crate::Result;
+
+/// Shear amplitude of the read's projections at initialization (the model's own `init_shear`).
+pub const KV_INIT_SHEAR: i32 = 12_288;
+
+/// Round-shift by `s` then clamp to the activation range, on an i64.
+#[inline(always)]
+fn rs_clamp(acc: i64, s: u32) -> i32 {
+    round_shift_i64(acc, s).clamp(-i64::from(ACT_CLAMP), i64::from(ACT_CLAMP)) as i32
+}
+
+#[inline(always)]
+fn clamp_i64_act(v: i64) -> i32 {
+    v.clamp(-i64::from(ACT_CLAMP), i64::from(ACT_CLAMP)) as i32
+}
+
+/// Parameters of the read (all i16, Q12 gains and Q15 shears).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KvRead {
+    /// Q12 gain of the read's own RMSNorm of the trunk output.
+    pub norm_q12: Vec<i16>,
+    /// Query projection; the query is the first [`KV_KEY_DIM`] coordinates of its output.
+    pub wq: ButterflyLinear,
+    /// Key projection; the key is the first [`KV_KEY_DIM`] coordinates of its output.
+    pub wk: ButterflyLinear,
+    /// Value projection of the input embedding row of the current token.
+    pub wv: ButterflyLinear,
+    /// Q12 output gain; `0` everywhere makes the read an exact no-op.
+    pub o_gain_q12: Vec<i16>,
+}
+
+impl KvRead {
+    /// A fresh read: unit norm gain, seeded projections, zero output gain (an exact no-op).
+    pub fn new_seeded(dim: usize, seed: u64) -> Result<Self> {
+        if dim < KV_KEY_DIM {
+            return Err(crate::Error::Invalid(format!(
+                "KV read needs dim >= {KV_KEY_DIM}, got {dim}"
+            )));
+        }
+        Ok(Self {
+            norm_q12: vec![Q12_ONE; dim],
+            wq: ButterflyLinear::new_seeded(dim, seed ^ 0x4B56_5100_0000_0001, KV_INIT_SHEAR)?,
+            wk: ButterflyLinear::new_seeded(dim, seed ^ 0x4B56_4B00_0000_0002, KV_INIT_SHEAR)?,
+            wv: ButterflyLinear::new_seeded(dim, seed ^ 0x4B56_5600_0000_0003, KV_INIT_SHEAR)?,
+            o_gain_q12: vec![0; dim],
+        })
+    }
+
+    /// Number of i16 parameters.
+    pub fn param_count(&self) -> usize {
+        let lin =
+            |l: &ButterflyLinear| l.b_in.shears.len() + l.diag_q12.len() + l.b_out.shears.len();
+        self.norm_q12.len() + lin(&self.wq) + lin(&self.wk) + lin(&self.wv) + self.o_gain_q12.len()
+    }
+}
+
+/// Per-sequence memory of the read. Entry `e` pairs the key of step `entry_step[e] - 1` with
+/// the value of step `entry_step[e]`; entries before `start` are invisible (a BOS reset).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct KvMemory {
+    pub keys: Vec<[i32; KV_KEY_DIM]>,
+    pub values: Vec<Vec<i32>>,
+    pub entry_step: Vec<usize>,
+    pub start: usize,
+    pub prev_key: Option<[i32; KV_KEY_DIM]>,
+    /// Steps taken through this memory (the next step's index).
+    pub steps: usize,
+}
+
+impl KvMemory {
+    /// Forget everything (serving reset).
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// A BOS inside one training sequence: hide every entry so far, keep them for backward.
+    pub fn reset_keep(&mut self) {
+        self.start = self.keys.len();
+        self.prev_key = None;
+    }
+
+    /// Number of entries visible to the next read.
+    pub fn visible(&self) -> usize {
+        self.keys.len() - self.start
+    }
+}
+
+/// Everything the backward needs from one step of the read.
+#[derive(Clone, Debug)]
+pub struct KvStepCache {
+    pub step: usize,
+    pub x_trunk: Vec<i32>,
+    pub n: Vec<i32>,
+    pub rms: u64,
+    pub q_out: Vec<i32>,
+    pub q_zmid: Vec<i32>,
+    pub c_out: Vec<i32>,
+    pub c_zmid: Vec<i32>,
+    pub u_out: Vec<i32>,
+    pub u_zmid: Vec<i32>,
+    /// Absolute entry indices of the selection, in descending score order.
+    pub picked: Vec<usize>,
+    pub z: Vec<i32>,
+    pub p: Vec<i32>,
+    pub support: usize,
+    pub r: Vec<i32>,
+}
+
+/// One step of the read. `x` holds the trunk output on entry and the residual after the read
+/// on return; `emb_row` is the input embedding row of the current token.
+///
+/// Order: project query, key and value; append the entry `(previous key, this value)`; score
+/// every visible entry; top-k; sparsemax; combine; add; remember this key for the next step.
+pub fn kv_forward(
+    kv: &KvRead,
+    mem: &mut KvMemory,
+    x: &mut [i32],
+    emb_row: &[i16],
+) -> Result<KvStepCache> {
+    let step = mem.steps;
+    mem.steps += 1;
+    let x_trunk = x.to_vec();
+    let (n, rms) = rmsnorm_forward_fast_q15(&x_trunk, &kv.norm_q12);
+    let (q_out, q_zmid) = kv.wq.forward(&n)?;
+    let (c_out, c_zmid) = kv.wk.forward(&n)?;
+    let e_in: Vec<i32> = emb_row.iter().map(|&v| i32::from(v)).collect();
+    let (u_out, u_zmid) = kv.wv.forward(&e_in)?;
+
+    if let Some(pk) = mem.prev_key.take() {
+        mem.keys.push(pk);
+        mem.values.push(u_out.clone());
+        mem.entry_step.push(step);
+    }
+
+    let mut q = [0i32; KV_KEY_DIM];
+    q.copy_from_slice(&q_out[..KV_KEY_DIM]);
+    let scores: Vec<i32> = mem.keys[mem.start..]
+        .iter()
+        .map(|c| kv_score(&q, c))
+        .collect();
+    let top = kv_top_k(&scores);
+    let picked: Vec<usize> = top.iter().map(|&(i, _)| mem.start + i).collect();
+    let z: Vec<i32> = top.iter().map(|&(_, s)| s).collect();
+    let (p, support) = kv_sparsemax(&z);
+    let mut r = vec![0i32; x.len()];
+    if !picked.is_empty() {
+        let vals: Vec<&[i32]> = picked.iter().map(|&e| mem.values[e].as_slice()).collect();
+        kv_combine(&p, &vals, &mut r);
+        kv_residual_add(x, &kv.o_gain_q12, &r);
+    }
+
+    let mut c = [0i32; KV_KEY_DIM];
+    c.copy_from_slice(&c_out[..KV_KEY_DIM]);
+    mem.prev_key = Some(c);
+
+    Ok(KvStepCache {
+        step,
+        x_trunk,
+        n,
+        rms,
+        q_out,
+        q_zmid,
+        c_out,
+        c_zmid,
+        u_out,
+        u_zmid,
+        picked,
+        z,
+        p,
+        support,
+        r,
+    })
+}
+
+/// Gradients of the read's parameters.
+#[derive(Clone, Debug)]
+pub struct KvReadGrad {
+    pub norm: Vec<i64>,
+    pub wq: ButterflyLinearGrad,
+    pub wk: ButterflyLinearGrad,
+    pub wv: ButterflyLinearGrad,
+    pub o_gain: Vec<i64>,
+}
+
+impl KvReadGrad {
+    pub fn zeros_for(kv: &KvRead) -> Self {
+        Self {
+            norm: vec![0; kv.norm_q12.len()],
+            wq: kv.wq.zero_grad(),
+            wk: kv.wk.zero_grad(),
+            wv: kv.wv.zero_grad(),
+            o_gain: vec![0; kv.o_gain_q12.len()],
+        }
+    }
+
+    pub fn zero_out(&mut self) {
+        self.norm.fill(0);
+        for g in [&mut self.wq, &mut self.wk, &mut self.wv] {
+            g.b_in.fill(0);
+            g.diag_q12.fill(0);
+            g.b_out.fill(0);
+        }
+        self.o_gain.fill(0);
+    }
+}
+
+/// Adjoint accumulators of one sequence: `dc[step]` for keys, `du[step]` for values.
+#[derive(Clone, Debug)]
+pub struct KvBackState {
+    pub dc: Vec<[i64; KV_KEY_DIM]>,
+    pub du: Vec<Vec<i64>>,
+}
+
+impl KvBackState {
+    pub fn new(steps: usize, dim: usize) -> Self {
+        Self {
+            dc: vec![[0i64; KV_KEY_DIM]; steps],
+            du: vec![vec![0i64; dim]; steps],
+        }
+    }
+}
+
+/// Backward of one step, called in reverse step order. `dx` is the gradient at the residual
+/// after the read; it passes to the trunk unchanged (the read's declared stops: no gradient
+/// through `n` into the trunk, none through `u` into the embedding rows).
+///
+/// Every product is rounded on its own before it is summed, so the integer sums do not depend
+/// on summation order (the CUDA port sums the same terms in any order).
+pub fn kv_backward_step(
+    kv: &KvRead,
+    mem: &KvMemory,
+    cache: &KvStepCache,
+    dx: &[i32],
+    st: &mut KvBackState,
+    grad: &mut KvReadGrad,
+) -> Result<()> {
+    let dim = dx.len();
+    let t = cache.step;
+    let mut dq = [0i64; KV_KEY_DIM];
+    if !cache.picked.is_empty() {
+        let mut dr = vec![0i32; dim];
+        for d in 0..dim {
+            grad.o_gain[d] += round_shift_i64(i64::from(dx[d]) * i64::from(cache.r[d]), 12);
+            dr[d] = rs_clamp(i64::from(dx[d]) * i64::from(kv.o_gain_q12[d]), 12);
+        }
+        let k = cache.support;
+        let mut dp = vec![0i64; k];
+        for (i, dpi) in dp.iter_mut().enumerate() {
+            let u = &mem.values[cache.picked[i]];
+            let mut acc = 0i64;
+            for d in 0..dim {
+                acc += i64::from(dr[d]) * i64::from(u[d]);
+            }
+            *dpi = round_shift_i64(acc, 15);
+        }
+        let mean = kv_floor_div(dp.iter().sum::<i64>(), k as i64);
+        for i in 0..k {
+            let e = cache.picked[i];
+            let dz = dp[i] - mean;
+            let key = &mem.keys[e];
+            let key_step = mem.entry_step[e] - 1;
+            for d in 0..KV_KEY_DIM {
+                dq[d] += round_shift_i64(dz * i64::from(key[d]), KV_SCORE_SHIFT);
+                st.dc[key_step][d] +=
+                    round_shift_i64(dz * i64::from(cache.q_out[d]), KV_SCORE_SHIFT);
+            }
+        }
+        for (i, &e) in cache.picked.iter().enumerate() {
+            let pi = i64::from(cache.p[i]);
+            if pi == 0 {
+                continue;
+            }
+            let val_step = mem.entry_step[e];
+            for d in 0..dim {
+                st.du[val_step][d] += round_shift_i64(pi * i64::from(dr[d]), 15);
+            }
+        }
+    }
+
+    // This step's projections are complete now: every read that used them came later.
+    let mut dq_full = vec![0i32; dim];
+    let mut dc_full = vec![0i32; dim];
+    for d in 0..KV_KEY_DIM {
+        dq_full[d] = clamp_i64_act(dq[d]);
+        dc_full[d] = clamp_i64_act(st.dc[t][d]);
+    }
+    let du_full: Vec<i32> = st.du[t].iter().map(|&v| clamp_i64_act(v)).collect();
+    let dn_q = kv
+        .wq
+        .backward(&cache.q_out, &cache.q_zmid, &dq_full, &mut grad.wq)?;
+    let dn_c = kv
+        .wk
+        .backward(&cache.c_out, &cache.c_zmid, &dc_full, &mut grad.wk)?;
+    let _ = kv
+        .wv
+        .backward(&cache.u_out, &cache.u_zmid, &du_full, &mut grad.wv)?;
+    let dn: Vec<i32> = dn_q
+        .iter()
+        .zip(&dn_c)
+        .map(|(&a, &b)| clamp_i64_act(i64::from(a) + i64::from(b)))
+        .collect();
+    let _ = rmsnorm_backward_fast_q15(&cache.x_trunk, &kv.norm_q12, cache.rms, &dn, &mut grad.norm);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
