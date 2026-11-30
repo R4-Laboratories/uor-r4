@@ -1,6 +1,6 @@
 # Prep sheet: the one read of panel `m2-fresh256d` by reader C from its D11 artifact, with its controls, on wick's 4090 (m2-train-grounded-replies, claude-451, 29 Nov 2026)
 
-Lab: claude. Machine: wick, Casey's own RTX 4090, bare metal. No rental. Milestone: M2 (#2030). This is the fresh-panel part of gate G1 in [ORDER.md](../../loop/tasks/m2-train-grounded-replies/claude-451/ORDER.md), step 6. This sheet changes no milestone field: a PASS only allows a decision card to be put to the top session.
+Lab: claude. Machine: wick, Casey's own RTX 4090, bare metal. No rental. Milestone: M2 (issue #26; #2030 in the old repository). This is the fresh-panel part of gate G1 in [ORDER.md](../../loop/tasks/m2-train-grounded-replies/claude-451/ORDER.md), step 6. This sheet changes no milestone field: a PASS only allows a decision card to be put to the top session.
 
 ## The question
 
@@ -27,36 +27,44 @@ What this sheet does not claim, whatever the result:
 ## Data split
 
 - **TRAIN.** M2's stream, seed 1, unchanged since reader A. C and N were trained before the panel existed.
-- **The panel `m2-fresh256d`.** The registered construction of `m2-fresh256` (16 blocks, 128 pairs, 256 rows; registered wording) over 34 literals written on wick by a fresh-context author under [DRAW-BRIEF.md](../../loop/tasks/m2-train-grounded-replies/claude-451/fresh-d/DRAW-BRIEF.md), committed before it started.
+- **The panel `m2-fresh256d`.** The registered construction of `m2-fresh256` (16 blocks, 128 pairs, 256 rows; registered wording) over 34 literals written on wick by a fresh-context author under [DRAW-BRIEF.md](../../loop/tasks/m2-train-grounded-replies/claude-451/fresh-d/DRAW-BRIEF.md), committed before it started. The record of the draw is in RESULTS.md, "The draw of `m2-fresh256d`".
   - Literals SHA-256 `f3d1a3d61d8be4ab425913b48d23c80fd60b541e48d38c310bd70df6a46f065c`; audit `3d6e2a4aa5ef2d70d3bbb43d4b07553cbb67b05af3f66d8a0594af072cc7e04f`; sealed inputs `b89fae09dc69a663c7c30b0e269c442b9a679d364814ff90ed17bb3669d0b6ee`; sealed labels `215df9146f7ad08b1fa59f7512f152a912746751d2046fe2b34dbf93fc89fb3b`; the formatted panel `96e78db019fc3e4f550f53f6b7c3a922628d0d1653295f380c880f66a77717c4`.
   - The audit, numbers only: `256` rows, `128` histories, `16` blocks, `32` ordered banks; `148` words, all different; against the `74` older literals the generator reads from disk, `0` exact overlaps, `0` n-gram overlaps and `0` content-word overlaps; the least edit distance in a stratum is `8`, the generator's own floor; `0` cases outside the reader grammar; `0` leaks of unscored inputs; role and first-position balance both true. Its longest target is `18` tokens, its longest turn `25`, its longest replay `100`; on `dev-e` these were `14`, `21` and `90`.
-  - The author's report, checked against wick by hash: five runs of its checker and four refusals. Three came before the generator ran, each for words an older panel already holds (`73` words, then `7`, then `1`). One came from the generator, an edit distance of `7` under the floor of `8`; the author then changed the three literals the checker's hint named.
-  - **Limits the author stated.** After the first refusal it chose plainer, everyday words on purpose, since so many of its first words were already taken. After the edit-distance refusal it gave three literals a longer first word. So the draw is blind to the reader, but not to the panels before it. I cannot say which way this moves the count.
-  - **A slip of mine in the brief.** It said the checker keeps each refusal's reason in `attempts.txt`. The checker keeps only the generator's refusals: the file holds `1` line for four refusals.
+  - **Limits the author stated.** After its first refusal it chose plainer, everyday words on purpose, since `73` of its first `148` words were already taken. After the generator's one refusal it gave three literals a longer first word. So the draw is blind to the reader, but not to the panels before it. I cannot say which way this moves the count.
 - **What I have seen of it.** Hashes, the audit's numbers, the count of words, and lengths: `256` rows; each asked turn `16` to `23` tokens; prompts `61` to `87` tokens and references `7` to `21` (on `dev-e`, `65` to `86` and `9` to `17`). I have not opened the literals, the sealed files, the formatted panel or the author's transcript. I ran `--emit-dir` and `m2-format` on wick and printed their hashes and counts only. No reader has read the panel.
 - **Not read.** `m2-fresh256`, `m2-fresh256b`, `m2-fresh256c` (spent). `dev-test.*` is not opened.
 
 ## Steps
 
-One script on wick, `~/work/claude/c451/gate-run.sh`, SHA-256 `4de8816909bd8f016ccf101c775c86ceb03234f786a8fbb3ea04373308812260` (laptop copy `local/c451/gate-run.sh`), with two modes. Each writes a new folder and refuses an existing one.
+One script on wick, `~/work/claude/c451/gate-run.sh`, SHA-256 `91cb5d10ad6948dc59748b105976eda0123bfa562fdb9fd272019aa4832796f3` (laptop copy `local/c451/gate-run.sh`). It is started detached from the terminal (`nohup setsid bash gate-run.sh MODE > LOG`), with a watcher on its `done` file. It prints its own SHA-256 and keeps it in its folder. Each run writes a new folder and refuses an existing one.
 
-- **Rehearsal** (`gate-run.sh rehearse`, folder `runs/gate0`): every step below on the development panel `dev-e`, which sheet 1 already read. It tests the script, not the reader.
-- **The gate** (`gate-run.sh gate`, folder `runs/gate1`), only after the rehearsal gives sheet 1's numbers:
-  1. **Pins.** Ten files by SHA-256: three binaries, the key, N, the artifact, the literals, the sealed inputs, the sealed labels, the formatted panel. One difference stops the run.
+- **Rehearsal** (`gate-run.sh rehearse`, folder `runs/gate0`): every step below on the development panel `dev-e`, which sheet 1 already read. It tests the script, not the reader. It writes the file `rehearsal-ok` only if bar (a) holds.
+- **The gate** (`gate-run.sh gate`, folder `runs/gate1`). The script refuses to start it unless a rehearsal by the same script bytes left `rehearsal-ok`.
+  1. **Pins.** Eleven files by SHA-256: three binaries, the key, N, the artifact, the literals, the audit, the sealed inputs, the sealed labels, the formatted panel. One difference stops the run.
   2. **Host, no reply made.** The reader and the trunk tables are cut from the artifact file as in sheet 1; the reader must be C's bytes and the tables the saved key's. The panel must hold 256 rows and no asked turn under 16 tokens.
-  3. **The reads.** The script takes the labs' GPU lock and requires no compute process but the owner's server and `8,000` MiB free. Only then does it write the mark `panel-read` in its folder, and after it: the artifact's host-served words (`question-reader-d11 words`); `reader-gpu` for C on the reader and tables of step 2; `reader-gpu` for N on its file. The card is checked again before each kernel command.
-  4. **Grades**, host, by the registered instrument: C, C with pairs swapped, the two controls' replies taken from C's report, and N. A report that does not hold 256 replies is not graded. Each grade prints whether it used the pinned literals, inputs, labels and panel.
+  3. **The reads.** The script takes the labs' GPU lock. Under the lock it looks for the mark `panel-read` in any `runs/gate1*` folder and stops if there is one. It requires no compute process but the owner's server and `8,000` MiB free, and stops with the panel unread if the card is busy. Then it writes the mark, and stops if the mark is not on disk. After the mark: the artifact's host-served words (`question-reader-d11 words`); `reader-gpu` for C on the reader and tables of step 2; `reader-gpu` for N on its file. Before each kernel command the card is checked again; a busy card is waited out under the lock, a look every 30 s for up to 60 minutes, and the command is not run beside another job. From the mark on, a lost terminal does not end the run.
+  4. **Grades**, host, by the registered instrument: C, C with pairs swapped, the two controls' replies taken from C's report, and N. A report that does not hold 256 replies is not graded.
+  5. **The bar**, worked out from the files into `bar.json`: every line of (b), (c) and (d) below as true or false, and the numbers. A file that is missing or malformed reads as null, and every line that needs it is then false.
 
-**From the mark `panel-read` in the gate mode the panel is spent** for this reader line, whatever happens next. The script enforces it: the gate mode refuses to start once any `runs/gate1*` folder holds that mark.
+**From the mark `panel-read` in the gate mode the panel is spent** for this reader line, whatever happens next.
 
 ## Bar (pre-registered)
 
+The bar is read from `bar.json` and the files it names, not from the lines the script prints.
+
 PASS, all of:
 
-- **(a) Rehearsal.** On `dev-e` the script gives sheet 1's numbers: C `248` exact with `equal` true, graded `120` pairs and `248` rows; table control `0` pairs and `0` rows; frame control `0` pairs and `64` rows; N `0` and `0`; swapped `0` and `0`; every line of (b) holds.
-- **(b) The read is the artifact's.** For C: `equal` true; `0` prompts read on the GPU that differ; the report's reader is C and its panel is the pinned one; the host words and the kernel's words both hash to the artifact's served words; the kernel's reply ids hash to the artifact's served reply ids; the artifact's forced steps differ on `0`; the artifact read is of the pinned file; `trunk_keys` as sheet 1's bar (b) writes it, with `5` tables turned. For N: `equal` true and the report's reader is N. Every grade is on the pinned literals, inputs, labels and panel.
-- **(c) C, graded:** `52` of `128` pairs and `104` of `256` complete rows, or more (the instrument's `bar_met`; the bar the owner registered on #2030).
-- **(d) Each under `13` of `128` pairs, graded:** the table control, the frame control, N, and C with pairs swapped.
+- **(a) Rehearsal.** On `dev-e` the script's `bar.json` says PASS with sheet 1's numbers: C `248` exact, graded `120` pairs and `248` rows; table control `0` pairs and `0` rows; frame control `0` pairs and `64` rows; N `0` and `0`; swapped `0` and `0`. And the bar check can fail: read again with the frame control's grade handed in as C's and C's as the frame control's, it says (c) and (d) do not hold; read again with a wrong SHA-256 for C, it says (b), (c) and (d) do not hold.
+- **(b) The read is the artifact's.** All 22 lines of `bar.json`'s `b`:
+  - For C's report: `equal` true; `256` prompts, none stopped at the ladder, every one replied to by the kernel; `0` prompts whose words or reply ids differ from the host's; the report's reader is C and its panel the pinned one.
+  - Against the artifact's served read: the host's words and the kernel's words hash to the artifact's served words; the host's and the kernel's reply ids hash to the artifact's served reply ids; the artifact read names the pinned file, C and the pinned panel; its forced steps differ on `0`; its exact count is the kernel's and the host's.
+  - `trunk_keys` as sheet 1's bar (b) writes it, with `5` tables turned; each control's words differ from C's on at least one prompt (`control_prompts_differ_…` above `0`), so a control that changed nothing cannot hold.
+  - For N: `equal` true, `256` prompts, the report's reader is N and its panel the pinned one.
+  - Every one of the five grades names the pinned literals, inputs, labels and panel.
+- **(c) C, graded.** In C's grade file: `.grade.pairs_both_complete_distinct` at `52` or more of `.grade.pairs` `128`, `.grade.complete` at `104` or more, and the instrument's `bar_met` true. All three must agree. If they do not, (c) is not met and the disagreement is reported as an instrument fault.
+- **(d) Each under `13` of `128` pairs.** `.grade.pairs_both_complete_distinct` under `13`, in a grade file that exists, names the pinned files and the right reader: the table control, the frame control, N, and C with pairs swapped (its file must say `pairs_swapped` true). A control with no grade file does not hold. The audit's four heuristic replies, read from the pinned audit: each under `13` hits.
+
+A control's rows are reported and decide nothing: G1 registers no rows number for a control. An all-empty control reply is still a control result, the weaker kind, and `bar.json`'s numbers show it.
 
 The other part of G1, `256` or more of `512` on `m2-reply512` from the same artifact by the same kernel, was measured in sheet 1: `400`.
 
@@ -68,9 +76,9 @@ Written before the read:
 
 Outcomes other than PASS. Each is a result; none changes M2:
 
-- **(a) fails:** the script is wrong. The gate mode is not run. The script is repaired, its new SHA-256 written here, and the rehearsal run again in a new folder; the bar and the panel do not change. The panel is not spent.
+- **(a) fails:** the script is wrong. The gate mode cannot start. The script is repaired, its new SHA-256 written here, and the rehearsal run again in a new folder; the bar and the panel do not change. The panel is not spent.
 - **(c) fails with (b) and (d) holding:** a negative for this configuration on new values. No card. The lost rows are read by cause, without a second read.
-- **(b) fails:** the kernel, the host and the artifact do not agree on new values. No count is claimed for the artifact. The difference is traced on development panels.
+- **(b) fails:** the kernel, the host and the artifact do not agree on new values, or a report is not what the sheet says. No count is claimed for the artifact. The difference is traced on development panels.
 - **(d), the frame control at `13` pairs or more:** G1 is not passed as written. The card is not put forward; what the reader does without the form's frame is reported.
 - **(d), N at `13` pairs or more:** no memory claim (L-010). G1 is not passed.
 - **(d), the table control or the swapped pairs at `13` or more:** the control or the grader is not what I think it is. G1 is not passed.
@@ -85,13 +93,13 @@ Outcomes other than PASS. Each is a result; none changes M2:
 ## Cost
 
 - **Host.** Seconds: one table extract, one served-word read, five grades, in each mode.
-- **GPU.** Two `reader-gpu` commands in each mode. In sheet 1 the sixteen reads and two trainings took under 8 minutes and peaked at `2,530` MiB. Under 5 minutes of the shared 4090, `$0`, no rental, no lease.
+- **GPU.** Two `reader-gpu` commands in each mode. In sheet 1 the sixteen reads and two trainings took under 8 minutes and peaked at `2,530` MiB. Under 5 minutes of the shared 4090, `$0`, no rental, no lease. If the card turns busy after the mark, the run holds the labs' lock for up to 60 more minutes a kernel command.
 
 ## Stop rule
 
-One read. From the mark `panel-read` in the gate mode there is no repeat: a stop there or later is the result, and no sheet reads `m2-fresh256d` again with this reader line, with or without a repair. A change to the reader after this read is judged on a newly drawn panel.
+One read. From the mark `panel-read` in the gate mode there is no repeat: a stop there or later is the result, and no sheet reads `m2-fresh256d` again with this reader line, with or without a repair. A change to the reader after this read is judged on a newly drawn panel. The script enforces it twice: before it makes its folder, and again under the lock just before it writes the mark, so a second run that waited on the lock cannot read.
 
-Before the mark the panel is not spent. Steps 1 and 2 and the rehearsal may be repaired and repeated without changing source, readers, the panel or the bar; a repeat takes a new folder (`gate-run.sh gate b` writes `runs/gate1-b`) and is recorded here. The script checks the card before it writes the mark, so a busy card stops the run with the panel unread.
+Before the mark the panel is not spent. Steps 1 and 2 and the rehearsal may be repaired and repeated without changing source, readers, the panel or the bar; a repeat takes a new folder (`gate-run.sh gate b` writes `runs/gate1-b`) and is recorded here. A busy card before the mark stops the run with the panel unread.
 
 What each outcome unlocks:
 
@@ -100,6 +108,24 @@ What each outcome unlocks:
 
 ## Fitness reads
 
-Pending.
+**Read 1** (fresh-context reader, not the author, at `bd3a582bfbeb`; script `4de8816909bd…`): NOT FIT. Two blockers:
 
-TEST FITNESS: PENDING - no read yet.
+1. The one-read rule was not fully enforced. The mark was looked for before the lock and written after a wait of up to 60 minutes, so a second `gate` started meanwhile would pass the look and read the panel after the first. A mark that failed to write was not noticed.
+2. After the mark, a card that had turned busy made the script skip a read at the first look, spending the panel for nothing.
+
+Six notes: a lost terminal could end the run after the mark, and the sheet did not say how the script is started; the bar did not name the grade fields, nor what happens if `bar_met` disagrees with the counts; the output did not show which script ran; "gate only after the rehearsal" was left to the operator; bar (b)'s checks sat at the end of a printed line cut at a length; the audit was not pinned, and no line ruled out a control that did nothing.
+
+What changed after read 1, all in the script (new SHA-256 above) and stated in this sheet:
+
+- The mark is looked for again under the lock, just before it is written; the run stops if the mark is not on disk.
+- After the mark a busy card is waited out under the lock, up to 60 minutes a kernel command.
+- From the mark on the script ignores a lost terminal; the sheet says how it is started.
+- The bar names its fields, and `bar_met` must agree with both counts.
+- The script prints and keeps its own SHA-256.
+- The gate mode refuses to start without `rehearsal-ok` from the same script bytes. The rehearsal's folder and numbers are also recorded below before the gate runs.
+- The bar is worked out from the files into `bar.json`, not read from a printed line; the rehearsal shows that check failing twice when it should.
+- The audit is the eleventh pin. Each control must have changed at least one prompt's read. An all-empty control reply stays a result; requiring a non-empty one would fail the gate on what `claude-447` saw a turned table do.
+
+The bar step was tried on wick, host only, against the files sheet 1 wrote for `dev-e`: PASS with sheet 1's numbers, and both wrong readings said not PASS. The trial read no panel and used no GPU.
+
+TEST FITNESS: PENDING - read 1 was NOT_FIT; its two blockers are answered above and have had no second read.
