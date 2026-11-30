@@ -97,6 +97,11 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 ## Still open
 
 - Section 6 of the sheet (the 15 `claude-453` baseline conversations, run beside each arm) was **not run**. The stop rule on FAIL comes first.
+- Review notes, low severity, carried rather than fixed:
+  - The finite-difference test runs without a mid-sequence BOS reset.
+  - No test pins the two gradient stops. Reviewers read them in the code: both input gradients are discarded at `butterfly_kvread.rs` lines 409 and 417.
+  - The i64 `dz*key` product could overflow at D ≥ 2048 in the worst case. It is safe at D = 1024.
+  - The backward is exact only while the adjoint clamps do not saturate.
 - The lab makes no proposal for a next test. Per D94, that is reserved for a pass. The read, its kernels and the file block stay merged as engineering: parity, audit and the M1 replay all passed. The question of whether it was *needed* is unresolved.
 
 ## Plain summary
