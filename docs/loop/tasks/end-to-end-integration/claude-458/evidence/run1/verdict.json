@@ -1,0 +1,13 @@
+{
+  "kv_fact": 0,
+  "kv_pairs": 0,
+  "nokv_fact": 0,
+  "kv_ablated_fact": 0,
+  "rule_kv_facts": false,
+  "rule_kv_pairs": false,
+  "rule_nokv_below": false,
+  "rule_ablated_at_nokv": true,
+  "replay_diffs_wick": 0,
+  "m1_digest": "pending",
+  "wick_verdict": "FAIL"
+}
