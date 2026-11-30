@@ -1485,7 +1485,8 @@ impl ButterflyV4Model {
     /// `accumulate_sequence_grad_with_state` with the look-back table row of every input
     /// position (`lookback_rows[t]` belongs to `tokens[t]`; `lookback_rows_for_stream` over the
     /// whole stream gives them, so a chunk in the middle of a conversation still reads what
-    /// came before it). An empty slice means no position has a row.
+    /// came before it). An empty slice is only for a model without the read; a model with the
+    /// read refuses it, because it would train with the table off and serve with it on.
     #[allow(clippy::too_many_arguments)]
     pub fn accumulate_sequence_grad_with_state_lookback(
         &self,
@@ -1500,6 +1501,9 @@ impl ButterflyV4Model {
     ) -> Result<(u64, u64)> {
         if tokens.len() < 2 || tokens.len() != mask.len() {
             return Err(invalid("sequence requires tokens.len() == mask.len() >= 2"));
+        }
+        if self.has_lookback() && lookback_rows.is_empty() {
+            return Err(invalid("a model with the look-back read needs its rows"));
         }
         if !lookback_rows.is_empty() {
             if !self.has_lookback() {
@@ -4647,6 +4651,57 @@ mod tests {
         assert_eq!(rows[13], LOOKBACK_NO_ROW);
         assert_eq!(rows[14], LOOKBACK_NO_ROW);
         assert_eq!(ButterflyV4Model::from_bytes(&m.to_bytes()).unwrap(), m);
+    }
+
+    /// The next conversation starts without the start token, so only `reset` can stop it
+    /// from reading the one before.
+    #[test]
+    fn v4_lookback_reset_forgets_the_conversation_in_both_sessions() {
+        let m = lookback_model();
+        let prep = ButterflyV4Prepared::from_model(&m).unwrap();
+        let (mut used, mut used_fast) = (m.new_session(), prep.new_session());
+        for &tok in &[0u16, 10, 20, 30, 40, 10, 20] {
+            m.step(tok, &mut used).unwrap();
+            prep.step_greedy(tok, &mut used_fast).unwrap();
+        }
+        used.reset();
+        used_fast.reset();
+        let (mut fresh, mut fresh_fast) = (m.new_session(), prep.new_session());
+        for (t, &tok) in [10u16, 20, 30, 10].iter().enumerate() {
+            let after_reset = m.step(tok, &mut used).unwrap();
+            let never_used = m.step(tok, &mut fresh).unwrap();
+            assert_eq!(
+                after_reset.hidden_coarse_q15, never_used.hidden_coarse_q15,
+                "reference session, position {t}"
+            );
+            prep.step_greedy(tok, &mut used_fast).unwrap();
+            prep.step_greedy(tok, &mut fresh_fast).unwrap();
+            assert_eq!(
+                used_fast.last_hidden_coarse_q15(),
+                fresh_fast.last_hidden_coarse_q15(),
+                "prepared session, position {t}"
+            );
+        }
+    }
+
+    #[test]
+    fn v4_lookback_training_entry_without_rows_is_refused() {
+        let m = lookback_model();
+        let seq = [0u16, 10, 20, 30, 10, 20, 40];
+        let mask = [1u8; 7];
+        let mut grad = ButterflyV4Grad::zeros_for(&m);
+        let mut s = m.new_session();
+        let no_rows = m.accumulate_sequence_grad_with_state(
+            &seq,
+            &mask,
+            &mut s.carry,
+            &mut s.shift_hist,
+            true,
+            0,
+            &mut grad,
+        );
+        assert!(no_rows.is_err(), "the table would have trained as off");
+        assert!(m.accumulate_sequence_grad(&seq, &mask, &mut grad).is_ok());
     }
 
     /// Adding a table row to a token's input is the same computation as giving that position
