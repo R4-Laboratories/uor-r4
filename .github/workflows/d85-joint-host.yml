@@ -1,0 +1,31 @@
+name: D85 joint focused host check (review branch only)
+on:
+  push:
+    branches: [chatgpt/d85-joint-capacity]
+    paths:
+      - 'crates/uor-r4-integer/tests/d85_joint_capacity.rs'
+      - '.github/workflows/d85-joint-host.yml'
+permissions:
+  contents: read
+concurrency:
+  group: d85-joint-host-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  finite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          show-progress: false
+      - name: Verify exact checkout and pinned toolchain
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git rev-parse HEAD
+          rustup show active-toolchain
+      - name: Compile and run finite native writer tests (no model or archive)
+        env:
+          CARGO_TARGET_DIR: local/d85-joint-host-target
+        run: cargo test --locked -p uor-r4-integer --features p4-only-client --test d85_joint_capacity -- --nocapture
