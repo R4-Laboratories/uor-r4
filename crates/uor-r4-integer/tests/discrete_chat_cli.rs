@@ -317,7 +317,7 @@ fn bound_text_uses_literal_roles_and_stops_on_the_committed_eos() {
             .arg(&path)
             .arg("--messages")
             .arg(&history)
-            .args(["--max-tokens", "1"])
+            .args(["--max-tokens", "4"])
             .output()
             .unwrap()
     };
@@ -346,9 +346,16 @@ fn bound_text_uses_literal_roles_and_stops_on_the_committed_eos() {
         .collect::<Vec<_>>()
         .join(",");
     let ordinary = successful_json(&run_history());
-    let raw = successful_json(&run_discrete(&artifact.path, &expected_raw, 1, &[]));
+    let raw = successful_json(&run_discrete(&artifact.path, &expected_raw, 4, &[]));
     assert_eq!(ordinary["prompt_ids"], serde_json::json!(expected_history));
-    assert_eq!(ordinary["generated_ids"], raw["generated_ids"]);
+    let ordinary_ids = ordinary["generated_ids"].as_array().unwrap();
+    let raw_ids = raw["generated_ids"].as_array().unwrap();
+    let eos_position = raw_ids
+        .iter()
+        .position(|id| *id == protocol.eos_id)
+        .unwrap();
+    assert_eq!(ordinary_ids, &raw_ids[..=eos_position]);
+    assert!(raw_ids.len() > ordinary_ids.len());
     assert_eq!(ordinary["stop"], "eos");
     // Same tokenizer contents and IDs, different file digest.
     fs::write(&path, [bytes.as_slice(), b" "].concat()).unwrap();

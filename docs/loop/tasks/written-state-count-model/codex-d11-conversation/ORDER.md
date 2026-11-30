@@ -15,3 +15,6 @@ bare D11. Keep scope to the native exporter, the ordinary CLI, and their boundar
 checks. Done when a tokenizer-bound export round-trips the snapshot, the client
 accepts history with the bound tokenizer, and the emitted IDs match the same
 prompt encoded as raw IDs. No model fitting, reader work, or panel release.
+
+[codex] Check text and raw-ID agreement through text EOS or the token cap.
+Verify export evidence against the original checkpoint file digest.

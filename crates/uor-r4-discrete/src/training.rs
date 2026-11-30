@@ -1425,8 +1425,16 @@ mod tests {
         std::fs::create_dir(&dir).unwrap();
         let input = dir.join("checkpoint.json");
         let output = dir.join("model.d11");
-        std::fs::write(&input, serde_json::to_vec(&checkpoint).unwrap()).unwrap();
-        let receipt = crate::corpus_train::export(&input, &output)?;
+        let checkpoint_bytes = serde_json::to_vec(&checkpoint).unwrap();
+        let pin = corpus::sha256(&checkpoint_bytes);
+        let mut swapped = checkpoint.clone();
+        swapped.lineage.config.tokenizer.sha256 = "88".repeat(32);
+        std::fs::write(&input, serde_json::to_vec(&swapped).unwrap()).unwrap();
+        assert!(crate::corpus_train::export_with_checkpoint_pin(&input, &output, Some(&pin))
+            .is_err_and(|err| err.to_string().contains("pinned SHA-256")));
+        assert!(!output.exists());
+        std::fs::write(&input, checkpoint_bytes).unwrap();
+        let receipt = crate::corpus_train::export_with_checkpoint_pin(&input, &output, Some(&pin))?;
         let bytes = std::fs::read(output).unwrap();
         std::fs::remove_dir_all(dir).unwrap();
         let served = uor_r4_integer::discrete_d11::IntegerDiscreteModel::from_bytes(&bytes)

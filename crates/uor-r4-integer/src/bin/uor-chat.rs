@@ -2877,7 +2877,7 @@ fn run_discrete_parity(cli: &CliArgs) -> Result<()> {
     #[cfg(feature = "p1-count-serving")]
     if cli.messages_path.is_some() && p1.is_some() && p4.is_none() {
         return Err(IntegerError::Invalid(
-            "--messages does not support a legacy count sidecar".into(),
+            "--messages requires bare D11 or an embedded P4 deployment".into(),
         ));
     }
     if let Some(path) = &cli.ordinary_termination_capture {
