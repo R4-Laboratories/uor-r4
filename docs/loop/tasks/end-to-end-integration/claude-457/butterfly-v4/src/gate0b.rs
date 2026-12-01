@@ -570,8 +570,9 @@ pub fn cmd_gate0b_train(args: &[String]) -> Res<()> {
     let o_gain_init: i16 = opt_flag(args, "--o-gain-init").and_then(|s| s.parse().ok()).unwrap_or(256);
     let unit = opt_flag(args, "--unit").unwrap_or_else(|| "claude-458".to_owned());
     // `kv-ptr` (claude-459): the read plus the integer copy pointer, its gate bias at the default.
-    if !matches!(arm.as_str(), "kv" | "kv-ptr" | "nokv") {
-        return Err(format!("--arm: expected kv, kv-ptr or nokv, got {arm}"));
+    // `kv-ptr-adv` (claude-464): the same with the advancing copy (claude-463).
+    if !matches!(arm.as_str(), "kv" | "kv-ptr" | "kv-ptr-adv" | "nokv") {
+        return Err(format!("--arm: expected kv, kv-ptr, kv-ptr-adv or nokv, got {arm}"));
     }
     for p in [&out_ckpt, &out_report] {
         if p.exists() {
@@ -589,8 +590,11 @@ pub fn cmd_gate0b_train(args: &[String]) -> Res<()> {
         let kv = model.kv.as_mut().ok_or("enable_kv_read left no read")?;
         kv.o_gain_q12.iter_mut().for_each(|g| *g = o_gain_init);
     }
-    if arm == "kv-ptr" {
+    if arm == "kv-ptr" || arm == "kv-ptr-adv" {
         model.enable_copy_pointer().map_err(|e| e.to_string())?;
+    }
+    if arm == "kv-ptr-adv" {
+        model.enable_advancing_copy().map_err(|e| e.to_string())?;
     }
     let mut adam = uor_r4_native_vector::butterfly_rotor_v4::ButterflyV4AdamState::zeros_for(&model);
 
