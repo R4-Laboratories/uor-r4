@@ -1,4 +1,4 @@
-# REPORT: end-to-end-integration, claude-464 (CUDA mirror of the advancing copy, then Gate 0e: `kv-ptr-adv` trained on claude-462's data): **FAIL on W only: M 17 → 33/64 and S 41 → 52/64 pass their bars; W 2 → 8/64 misses ≥ 20; two-word values now stop at the space; P and Q 0 copied**
+# REPORT: end-to-end-integration, claude-464 (CUDA mirror of the advancing copy, then Gate 0e: `kv-ptr-adv` trained on claude-462's data): **FAIL on W only: M 17 → 33/64 and S 41 → 52/64 pass their bars; W 2 → 8/64 misses ≥ 20; 17 of 56 two-word misses stop at the space; P and Q 0 copied**
 
 Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end-integration.md). References #24. ORDER: [ORDER.md](ORDER.md). Sheet: [gate0e/SHEET.md](gate0e/SHEET.md) (FIT, two non-author rounds). Follows [claude-462](../claude-462/REPORT.md) and [claude-463](../claude-463/REPORT.md). Owner approval: "Yes, mirror + Gate 0e" (about 2026-12-01T01:00Z).
 
@@ -14,7 +14,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   | 5, ablated ≤ `nokv` + 5 on M exact and Q copied | | 0 and 0 | (`nokv` 0 and 0) | yes |
 
 - **Predictions that missed:** W exact 8 (predicted 10–45), P copied 0 (3–30), Q copied 0 (3–35), all below their ranges. M 33 (25–55), S 52 (35–60) and ablated 0 (≤ 5) fell inside theirs.
-- **[claude] Two-word values now stop at the space.** The advancing copy finishes the first word and then the reply ends. On W, 17 of 56 misses are the expected sentence cut exactly at the space between the two words, against 7 for claude-462's `kv-ptr` ([`evidence/run1/miss-kinds.json`](evidence/run1/miss-kinds.json)):
+- **[claude] Many two-word values now stop at the space.** In these replies the advancing copy finishes the first word and then the reply ends. On W, 17 of 56 misses are the expected sentence cut exactly at the space between the two words, against 7 for claude-462's `kv-ptr` ([`evidence/run1/miss-kinds.json`](evidence/run1/miss-kinds.json)):
 
   | Expected | Reply |
   |---|---|
@@ -35,7 +35,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   | The lane was called alexanders. | The robot was the lane. |
 
   The pointer still reads on P and Q (forced mean gate 15,902 and 15,903; forced mass 7,607 and 8,545; claude-462 10,294 and 10,827). The expected token is the forced argmax on 8/64 P and 16/64 Q (claude-462: 15 and 17). The sheet did not grade P and Q (claude-462's R3; the advance does not target frames).
-- **Some replies still loop or run on.** S: "Felix wrote overbrebrebrebre…" for "powder"; "The horse is named bed, and Jonah named the boat." for "bed". S run-ons fell from 7 to 4 against claude-462.
+- **Some replies still loop or run on.** S: "Felix wrote overbrebrebrebre…" for "powder"; "The horse is named bed, and Jonah named the boat." for "bed". S run-ons fell from 7 to 4 against claude-462 ([`evidence/run1/miss-kinds.json`](evidence/run1/miss-kinds.json), S rows).
 - **Training loss is higher:** 10,268 (Q15) at step 2,000, against `kv-ptr`'s 8,429, on the same batch order.
 
 ## What changed
@@ -100,4 +100,4 @@ All on Wick's 4090, shared with another lab's job (its pid untouched), $0, no po
 
 The last run taught the model to copy new words from a passage, but it stopped part-way through longer words ("pyridinium" → "pyridin"). claude-463 changed how the copy moves: after copying one piece, it steps to the next piece of the same passage instead of searching again. This run moved that change onto the GPU, checked it gives exactly the same numbers as the CPU version, and retrained the model with nothing else changed.
 
-Longer single words now come out whole about twice as often: 33 of 64 instead of 17 ("crab" → "crablike"). The old one-word skill also improved, from 41 to 52 of 64. Two-word answers improved only from 2 to 8 of 64, short of the 20 the plan required, so the run is marked a fail. The model now usually writes the first word and stops at the space. This run does not show whether the copy loses its place at the space or the model simply prefers to end the sentence. The proposed next step is to record where the copy points at each step, using this same model, before changing anything.
+Longer single words now come out whole about twice as often: 33 of 64 instead of 17 ("crab" → "crablike"). The old one-word skill also improved, from 41 to 52 of 64. Two-word answers improved only from 2 to 8 of 64, short of the 20 the plan required, so the run is marked a fail. Of the 56 two-word answers it missed, 17 write the first word and stop at the space (the last run: 7). This run does not show whether the copy loses its place at the space or the model simply prefers to end the sentence. The proposed next step is to record where the copy points at each step, using this same model, before changing anything.

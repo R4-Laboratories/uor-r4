@@ -3,6 +3,16 @@
   "rows": [
     {
       "arm": "kv-ptr",
+      "set": "S",
+      "kinds": {
+        "cut_at_word_boundary": 3,
+        "exact": 41,
+        "other": 13,
+        "run_on": 7
+      }
+    },
+    {
+      "arm": "kv-ptr",
       "set": "M",
       "kinds": {
         "cut_at_word_boundary": 1,
@@ -20,6 +30,16 @@
         "cut_mid_word": 10,
         "exact": 2,
         "other": 45
+      }
+    },
+    {
+      "arm": "kv-ptr-adv",
+      "set": "S",
+      "kinds": {
+        "cut_at_word_boundary": 1,
+        "exact": 52,
+        "other": 7,
+        "run_on": 4
       }
     },
     {
