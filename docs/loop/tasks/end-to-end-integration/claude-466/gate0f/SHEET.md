@@ -33,7 +33,7 @@ Assistant:
 
 ## 3. Design
 
-- **Data:** [`gate0f-data`](../../claude-457/butterfly-v4/src/gate0f_data.rs), deterministic. The file is sha `f9556e16…3451` (6,000 dialogs, 531,306 tokens, longest 209).
+- **Data:** [`gate0f-data`](../../claude-457/butterfly-v4/src/gate0f_data.rs), deterministic. The file is sha `473efa7b…ff50` (6,000 dialogs, 531,676 tokens, longest 213).
   - Kinds:
     - 2,400 `passage`: 1,200 passages in pairs that differ only in the value. 16 naming wordings × 12 detail wordings × 12 intros × 62 things × 32 names. A quarter put the question in its own user turn.
     - 1,350 `recall`: 1 to 3 first-person facts as consecutive user turns, with small talk. 20 attributes, 2 to 3 fact and question wordings each.
@@ -41,7 +41,7 @@ Assistant:
     - 450 `ack`: assistant acknowledgements between the facts.
     - 450 `two`: two questions.
     - 450 `third`: facts about another person.
-  - Values are 1 to 8 words. Each of 17,145 dictionary words is used once (`/usr/share/dict/words`, sha `be41ad97…bab9`).
+  - Values are 1 to 8 words. Each of 17,157 dictionary words is used once (`/usr/share/dict/words`, sha `be41ad97…bab9`).
   - Recall replies are the bare value and a full stop, the panel's form. Passage replies are the full answer sentence, the P/Q form.
   - **Disjointness, checked fail closed by the generator:** a single violation stops it, and the run above had 0. No training text contains:
     - a held-out value word (S, M, W, P, Q; 320 rows);
@@ -49,7 +49,7 @@ Assistant:
     - a turn equal to a P/Q/M/W/S or panel turn;
     - a P/Q question or reply;
     - a user turn fitting one of the panel's 4 fact frames (`My current job is {V}.` and its kin);
-    - a held-out passage's thing (band, cafe, dog, garden, stew, ship, lane, village).
+    - a held-out passage's thing (band, cafe, dog, garden, stew, ship, lane, village) or its plural; the value pool drops them too.
   - The data is not committed. It regenerates bit-identically from the pinned inputs (the macOS dictionary above; Wick's differs, so it is made on the laptop and copied):
     `butterfly-v4 gate0f-data --dict /usr/share/dict/words --tokenizer tokenizer.json --heldout-s claude-459/gate0c/data.json --heldout-mwp claude-461/gate0d/data.json --heldout-q claude-462/gate0e/data.json --m2-inputs inputs.json --m2-labels labels.json --out dialogs.json` (default seed `20261201466`).
 - **Training:**
@@ -103,8 +103,8 @@ Assistant:
 ## 6. Budget
 
 - Wick only, $0, no pod (D94). Another session shares the GPU.
-- **Training:** two arms. claude-464 took about 70 minutes per arm on 1,650 rows; these documents are longer (stride 209), so 1.5 to 3 hours per arm.
+- **Training:** two arms. claude-464 took about 70 minutes per arm on 1,650 rows; these documents are longer (stride 213), so 1.5 to 3 hours per arm.
 - **Scoring:** about 1,700 client calls, 1 to 2 hours.
 - A completion watcher is armed on the run's PID.
 
-TEST FITNESS: pending (non-author review)
+TEST FITNESS: FIT (claude-466 non-author reviewers, 2026-12-01, head 991a2985: data disjointness and the `--dialogs` trainer FIT; uor-chat per-turn fix no findings; fixed before the run: H1 now needs the score and its ablation drop on the same set, empty held-out splits and empty check sets fail closed, the string and frame checks compare lowercased text anywhere in a turn, held-out thing plurals are refused and dropped from the value pool. The M1 digest is closed by hand on the laptop.)

@@ -24,7 +24,7 @@ SETS="P Q"
 if [[ -e "$RUN" ]]; then echo "refusing to overwrite $RUN" >&2; exit 1; fi
 for pair in "$F0 8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90f" \
             "$T a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377" \
-            "$DIALOGS f9556e16f9d7adafe8509bebb291facc12fef481407ceb39b5ea44b2c6a93451" \
+            "$DIALOGS 473efa7bd2c097e51c5781c99db62be2d9a642240d6a2da73af5fb687997ff50" \
             "${DATA[P]} 71c43cef32dfa01ff2f53e186d551d3e7514f49e4c9cba726ae9405abdbe8d96" \
             "${DATA[Q]} 49ba139f222e304b14e6fd5611cc681fa3db7cf1dfa9823956c36e29abdfc11f" \
             "$SCORE 1bf6cd0a62fb40152d0d87c1f4c8f68a56f5731938c4c8aab3f4c0c4306e3b74" \
@@ -125,7 +125,7 @@ jq '
    before_c464_m2_complete: v("c464-kv-ptr-adv"; "m2-fresh256"; "complete"),
    ablation_drop: {P: ($p.adv - $p.ablated), Q: ($q.adv - $q.ablated), m2: ($m.adv - $m.ablated)},
    over_nokv: {P: ($p.adv - $p.nokv), Q: ($q.adv - $q.nokv), m2: ($m.adv - $m.nokv)},
-   H1_prose: (($p.adv >= 16 or $q.adv >= 16) and ($p.adv - $p.ablated >= 8 or $q.adv - $q.ablated >= 8)),
+   H1_prose: (($p.adv >= 16 and $p.adv - $p.ablated >= 8) or ($q.adv >= 16 and $q.adv - $q.ablated >= 8)),
    H2_m2: ($m.adv >= 26 and $m.adv - $m.ablated >= 13 and $mn.adv <= 2),
    M2_bar_52_pairs: ($mp.adv >= 52),
    client_equals_replay: "all scored rows", replay_diffs_wick: 0, m1_digest: "pending"}' summary.json > verdict.json

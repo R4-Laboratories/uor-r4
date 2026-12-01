@@ -384,7 +384,12 @@ pub fn cmd_gate0f_data(args: &[String]) -> Res<()> {
     for (flag, split) in splits {
         let bytes = &heldout.iter().find(|(k, _)| k == flag).ok_or("heldout")?.1;
         let v: Value = serde_json::from_slice(bytes).map_err(|e| format!("{flag}: {e}"))?;
-        for r in v["rows"].as_array().ok_or("rows")?.iter().filter(|r| r["split"] == split) {
+        let split_rows: Vec<&Value> = v["rows"].as_array().ok_or("rows")?.iter().filter(|r| r["split"] == split).collect();
+        // A split with no rows would make its checks pass on an empty set.
+        if split_rows.is_empty() {
+            return Err(format!("{flag}: split {split} has no rows"));
+        }
+        for r in split_rows {
             heldout_rows += 1;
             forbidden.extend(words_of(r["value"].as_str().ok_or("value")?));
             for k in ["user1", "fact", "q2", "partner"] {
@@ -400,6 +405,9 @@ pub fn cmd_gate0f_data(args: &[String]) -> Res<()> {
         }
     }
     let (cases, _) = load_cases(&inputs, &labels, &tok)?;
+    if cases.is_empty() {
+        return Err("m2 panel has no cases".into());
+    }
     let mut m2_turns: BTreeSet<String> = BTreeSet::new();
     let mut m2_frames: BTreeSet<(String, String)> = BTreeSet::new();
     for c in &cases {
@@ -476,6 +484,7 @@ pub fn cmd_gate0f_data(args: &[String]) -> Res<()> {
         .map(str::trim)
         .filter(|w| (4..=10).contains(&w.len()) && w.bytes().all(|b| b.is_ascii_lowercase()))
         .filter(|w| !forbidden.contains(*w) && !is_function(w))
+        .filter(|w| !HELDOUT_THINGS.contains(w) && !HELDOUT_THINGS.contains(&w.trim_end_matches('s')))
         .map(str::to_owned)
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -498,10 +507,20 @@ pub fn cmd_gate0f_data(args: &[String]) -> Res<()> {
         dialogs.push(recall(&mut rng, &mut pool, i, kind)?);
     }
 
-    // Fail closed.
+    // Fail closed. The string checks compare lowercased text (FIT A finding 2), and a fact frame
+    // matches anywhere inside a turn, not only at its start.
+    let lc = |s: &String| s.to_lowercase();
+    let heldout_turns: BTreeSet<String> = heldout_turns.iter().map(lc).collect();
+    let m2_turns: BTreeSet<String> = m2_turns.iter().map(lc).collect();
+    let heldout_questions: BTreeSet<String> = heldout_questions.iter().map(lc).collect();
+    let m2_frames_lc: Vec<(String, String)> = m2_frames.iter().map(|(p, s)| (p.to_lowercase(), s.to_lowercase())).collect();
+    if heldout_questions.is_empty() || m2_frames_lc.is_empty() || m2_turns.is_empty() {
+        return Err("a disjointness set is empty".into());
+    }
     let mut violations: Vec<String> = Vec::new();
     for d in &dialogs {
         for t in &d.turns {
+            let content = t.content.to_lowercase();
             let ws: Vec<String> = words_of(&t.content).collect();
             if let Some(w) = ws.iter().find(|w| forbidden.contains(*w)) {
                 violations.push(format!("{}: forbidden word `{w}` in `{}`", d.id, t.content));
@@ -509,16 +528,21 @@ pub fn cmd_gate0f_data(args: &[String]) -> Res<()> {
             if let Some(p) = ws.windows(2).find(|p| forbidden_pairs.contains(&(p[0].clone(), p[1].clone()))) {
                 violations.push(format!("{}: forbidden pair `{} {}`", d.id, p[0], p[1]));
             }
-            if heldout_turns.contains(&t.content) || m2_turns.contains(&t.content) {
+            if heldout_turns.contains(&content) || m2_turns.contains(&content) {
                 violations.push(format!("{}: turn equals a held-out or panel turn: `{}`", d.id, t.content));
             }
-            if let Some(q) = heldout_questions.iter().find(|q| t.content.contains(q.as_str())) {
+            if let Some(q) = heldout_questions.iter().find(|q| content.contains(q.as_str())) {
                 violations.push(format!("{}: holds held-out question or reply `{q}`", d.id));
             }
-            if t.role == "user" && m2_frames.iter().any(|(p, s)| !(p.is_empty() && s.is_empty()) && t.content.starts_with(p.as_str()) && t.content.ends_with(s.as_str()) && t.content.len() > p.len() + s.len()) {
+            if t.role == "user"
+                && m2_frames_lc.iter().any(|(p, s)| {
+                    !p.is_empty()
+                        && content.find(p.as_str()).is_some_and(|i| content.len() > i + p.len() + s.len() && content.ends_with(s.as_str()))
+                })
+            {
                 violations.push(format!("{}: fits an m2-fresh256 fact frame: `{}`", d.id, t.content));
             }
-            if ws.iter().any(|w| HELDOUT_THINGS.contains(&w.as_str())) {
+            if ws.iter().any(|w| HELDOUT_THINGS.contains(&w.as_str()) || HELDOUT_THINGS.contains(&w.trim_end_matches('s'))) {
                 violations.push(format!("{}: uses a held-out passage thing: `{}`", d.id, t.content));
             }
         }
