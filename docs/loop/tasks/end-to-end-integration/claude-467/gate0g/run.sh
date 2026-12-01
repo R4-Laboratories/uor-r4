@@ -31,7 +31,10 @@ for pair in "$F0 8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90
             "$PANEL/inputs.json 1de2fc28607eff6bc412eee41a259d806ee1479b7c925059f00e9d3b54afa99a" \
             "$PANEL/labels.json 3b5c54771b8dc62e3c30aef2b30de28c09dfe79625f333854af046e6e354e2be" \
             "$R466/nokv.uorbfy04 1ed60d174542fe50b254e1940982e31ac0c3703e4edfe855c332ebab7e47e1c0" \
-            "$R466/kv-ptr-adv.uorbfy04 caffef346a3b385a1e780cb4f6deebc6137d82d01ce45c1075e368920d64b8cc"; do
+            "$R466/kv-ptr-adv.uorbfy04 caffef346a3b385a1e780cb4f6deebc6137d82d01ce45c1075e368920d64b8cc" \
+            "$R466/kv-ptr-adv-fresh-replay.json c7cc261c3250a3d614c502d7aae00399fed95e9c2906ce4261cdad884f90a1ab" \
+            "$R466/kv-ptr-adv-P-replay.json 293b62742c2c7e8fa6009c322c7369a58c9a3e769fe87afb1bddccb3fd955200" \
+            "$R466/kv-ptr-adv-Q-replay.json d0364793c60239462b756b68a9eb92b7a9561d0102cc9c3670619e34bb8d12b6"; do
   f=${pair% *}; want=${pair##* }
   [[ "$(sha256sum "$f" | cut -c1-64)" == "$want" ]] || { echo "INPUT OFF ITS PIN: $f" >&2; exit 10; }
 done

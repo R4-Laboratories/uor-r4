@@ -112,4 +112,4 @@ claude-466 answered the first `porphyry belvedere.`, which is the other fact. A 
 - **Scoring:** three arms through replay and client, about 1 to 1.5 hours.
 - A completion watcher is armed on the run.
 
-TEST FITNESS: PENDING
+TEST FITNESS: FIT (claude-467 non-author reviewer, fresh context, 2026-12-01, head c6a88bb0: the code change correct and the CPU and CUDA paths equivalent; bit 8 isolated from every other `kv_on` test and from the replay kernel; the finite-difference test measures the read's share and fails with the route off; run.sh fails closed and its verdict matches section 4. Fixed before the run: claude-466's "before" score files are pinned; the `role_swapped` field was confirmed in claude-466's replay (79). Left as is: the liveness split assumes the read's parameters pack last, as `kv_off` does in the kernel.)
