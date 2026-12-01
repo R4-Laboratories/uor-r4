@@ -13,7 +13,7 @@ Lab: claude. Date: 2026-12-01 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
   - Rust `kv_backward_step` dropped the read's RMSNorm input gradient (`let _ =`);
   - the CUDA mirror wrote it into `w.dx_junk`.
 - So the trunk was never trained to put the question's topic into the query at `Assistant:`, or the statement's role into the key. `wq` and `wk` alone see a trunk state shaped only by next-token loss.
-- This unit adds the route (commit `ccfa29c4`) and changes nothing else: same data, recipe, seed and batch order as claude-466.
+- This unit adds the route (commit `e41fdc36`, built on Wick as `butterfly-v4` sha `3aa67de5…bcda`) and changes nothing else: same data, recipe, seed and batch order as claude-466.
 - **The question (owner):** with the gradient live, does the question choose which told fact the read copies?
 
 ## 2. The real conversation (what must be answered)
@@ -46,7 +46,7 @@ claude-466 answered the first `porphyry belvedere.`, which is the other fact. A 
     - cosine with the central difference 0.9964, relative L2 error 0.085;
     - sign agreement 505/506 on the large coordinates; the one miss is most likely a top-k/sparsemax selection kink.
   - The same test fails with the route disabled (live 0/640).
-  - The kit's `finite` GPU-vs-CPU parity on every case, the two new trunk cases included. Each trunk case also checks that the route moves trunk gradients and leaves the read's own unchanged. The SHEET is not FIT until this is 0 diffs.
+  - The kit's `finite` GPU-vs-CPU parity on Wick: 56 case runs, 0 diffs in loss, gradients, state, weights, AdamW and eval. The two new trunk cases are included. In the f0 shape the route moves about 1.4M of 10.9M trunk gradients and 0 of the read's own ([evidence](../evidence/finite/finite.log)).
 - **Training:**
   - `kv-ptr-adv` from `f0` (sha `8b67ccef…a90f`) on claude-466's dialogs (sha `473efa7b…ff50`).
   - claude-466's recipe and seed: `--steps 2000 --batch 32 --lr-q8 8192 --sft-eos-shift 2 --wd-shift 20 --eps 16 --seed 20261130 --o-gain-init 256`, plus `--kv-trunk-grad`.
