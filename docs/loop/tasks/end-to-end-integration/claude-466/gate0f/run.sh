@@ -47,6 +47,16 @@ fresh() { # label checkpoint
   jq -e '.gpu.positions > 0 and .gpu.token_diffs == 0 and .gpu.read_diffs == 0 and .gpu.gate_diffs == 0' "$R" > /dev/null \
     || { echo "[$L fresh] GPU REPLAY DIFFERS: $(jq -c .gpu "$R")" >&2; exit 5; }
   jq -e '.arms.active.rows == 256' "$R" > /dev/null || { echo "[$L fresh] not 256 rows" >&2; exit 7; }
+  # FIT fix: the exported conversations must be the panel's own turns, decoded independently of
+  # the replay from inputs.json's token ids (byte-level vocabulary; Ġ is a space): every context
+  # segment as a user turn, then the query, in order.
+  jq -cS --slurpfile tk "$T" '($tk[0].model.vocab | to_entries | map({key: (.value|tostring), value: .key}) | from_entries) as $v
+    | def dec: map($v[tostring]) | join("") | gsub("Ġ"; " ") | ltrimstr(" ");
+    [(.cases // .)[] | [(.segments[] | select(.kind == "Context") | {role: "user", content: (.token_ids | dec)}), {role: "user", content: (.query_ids | dec)}]]' \
+    "$PANEL/inputs.json" > "$L-fresh-panel-turns.json"
+  for k in $(seq 0 255); do jq -c . "$(printf '%s/%03d.json' "$L-fresh-conv" "$k")"; done | jq -cSs . > "$L-fresh-exported-turns.json"
+  cmp -s "$L-fresh-panel-turns.json" "$L-fresh-exported-turns.json" \
+    || { echo "[$L fresh] THE EXPORTED CONVERSATIONS ARE NOT THE PANEL'S TURNS" >&2; exit 7; }
   bash "$FRESH" "$C" "$L-fresh-conv" "$L-fresh-client"
   jq -c '[.[] | [.k, .reply, .stop]]' "$L-fresh-client/replies.json" > "$L-fresh-client-replies.json"
   jq -c '[.arms.active.replies[] | [.k, .reply, .stop]]' "$R" > "$L-fresh-replay-replies.json"
