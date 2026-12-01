@@ -32,6 +32,35 @@ got=$(sha256sum "$F0" | cut -c1-64)
 mkdir -p "$RUN"; cd "$RUN"
 sha256sum "$F0" "$T" "$TRAIN" "${DATA[S]}" "${DATA[M]}" "$HERE/run.sh" "$SCORE" "$B" "$UOR_462_CHAT" > inputs.sha256
 nvidia-smi --query-gpu=memory.used,memory.total,utilization.gpu --format=csv > gpu-before.csv
+# FIT fixes (claude-464 review): pin the reused claude-462 controls to this binary before training.
+# (a) The reused inputs hash equal to claude-462's (its inputs.sha256: tokenizer, training data,
+#     S data, M/W/P data, score.sh).
+for pair in "$T a9fb13f70c69ffe5afed40c8251a8e702adf0b00732d35ccff9457a3309ee377" \
+            "$TRAIN 49ba139f222e304b14e6fd5611cc681fa3db7cf1dfa9823956c36e29abdfc11f" \
+            "${DATA[S]} e294e630e655c69be32b6bf094255550651f25fbbdfde3e47abee20bec7f5e5d" \
+            "${DATA[M]} 71c43cef32dfa01ff2f53e186d551d3e7514f49e4c9cba726ae9405abdbe8d96" \
+            "$SCORE 1bf6cd0a62fb40152d0d87c1f4c8f68a56f5731938c4c8aab3f4c0c4306e3b74" \
+            "$C462/evidence/run1/summary.json 2c0e052ae37b3fc704d877590990f47af366f7c9b19258fb1d460232f839a392"; do
+  f=${pair% *}; want=${pair##* }
+  [[ "$(sha256sum "$f" | cut -c1-64)" == "$want" ]] || { echo "INPUT DIFFERS FROM claude-462: $f" >&2; exit 10; }
+done
+# (b) claude-462's kv-ptr and nokv files, replayed with this binary on every set, reproduce their
+#     claude-462 digest, fact_hits and value_copied, with 0 GPU diffs.
+R462=${UOR_462_RUN:?set UOR_462_RUN to the claude-462 run directory on Wick}
+declare -A PIN=([kv-ptr]=edd9c88e48247db7f00c36991251ccf6ac0a4835475ef035af3ba268fe90e3bf [nokv]=0885199bf4137e8fe62936cbc25fb0ef310eaad7d3cf8fb1fccdb1e23a22778d)
+mkdir -p controls
+for A in kv-ptr nokv; do
+  [[ "$(sha256sum "$R462/$A.uorbfy04" | cut -c1-64)" == "${PIN[$A]}" ]] || { echo "claude-462 $A file is not the pinned one" >&2; exit 10; }
+  for S in $SETS; do
+    R="controls/$A-$S-replay.json"
+    "$B" gate0b-replay --unit claude-464 --split "${SPLIT[$S]}" --ckpt "$R462/$A.uorbfy04" --data "${DATA[$S]}" --tokenizer "$T" --out "$R" --gpu
+    jq -e '.gpu.positions > 0 and .gpu.token_diffs == 0 and .gpu.read_diffs == 0 and .gpu.gate_diffs == 0' "$R" > /dev/null || { echo "[control $A $S] GPU REPLAY DIFFERS" >&2; exit 10; }
+    got=$(jq -c '[.replay_digest, .fact_hits, .value_copied]' "$R")
+    want=$(jq -c --arg a "$A" --arg s "$S" 'map(select(.arm == $a and .set == $s))[0] | [.digest, .fact_hits, .value_copied]' "$C462/evidence/run1/summary.json")
+    [[ "$got" == "$want" && "$want" != "null" ]] || { echo "[control $A $S] THIS BINARY DOES NOT REPRODUCE claude-462: got $got, want $want" >&2; exit 10; }
+  done
+done
+echo "controls: claude-462 kv-ptr and nokv reproduced on $SETS by this binary"
 ARM=kv-ptr-adv
 echo "=== train $ARM $(date -u +%FT%TZ)"
 "$B" gate0b-train --unit claude-464 --base "$F0" --base-sha256 8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90f \
@@ -76,11 +105,14 @@ jq --slurpfile c462 "$C462/evidence/run1/summary.json" '
                    kv_ptr_462: v($c462[0]; "kv-ptr"; s; f), nokv_462: v($c462[0]; "nokv"; s; f)};
   (lift("M"; "fact_hits")) as $m | (lift("W"; "fact_hits")) as $w |
   (lift("P"; "value_copied")) as $p | (lift("Q"; "value_copied")) as $q | (lift("S"; "fact_hits")) as $s |
+  if ([$m, $w, $p, $q, $s] | map(.[]) | all(type == "number")) then . else error("a verdict input is not a number") end |
+  (lift("M"; "value_copied")) as $mc |
   {M_exact: $m, W_exact: $w, P_copied: $p, Q_copied: $q, S_exact: $s,
    rule_M: ($m.adv >= 32 and $m.adv >= $m.kv_ptr_462 + 10),
    rule_W: ($w.adv >= 20 and $w.adv >= $w.kv_ptr_462 + 10),
    rule_S: ($s.adv >= 36),
    rule_ablation: ($m.ablated <= $m.nokv_462 + 5 and $q.ablated <= $q.nokv_462 + 5),
+   R2_runon_margin: ($mc.adv - $m.adv), R2_supported: (($mc.adv - $m.adv) >= 8),
    replay_diffs_wick: 0, m1_digest: "pending"}
   | .wick_verdict = (if (.rule_M and .rule_W and .rule_S and .rule_ablation) then "PASS_PENDING_M1" else "FAIL" end)' summary.json > verdict.json
 cat verdict.json

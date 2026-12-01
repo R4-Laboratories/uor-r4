@@ -17,6 +17,7 @@ Lab: claude. Date: 2026-12-01 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
   - [`run.sh`](run.sh) requires the batch order to equal claude-462's `kv-ptr` (`44e3bb66…1386`) and the trained file to carry the flag.
 - **Controls, reused:** claude-462's `kv-ptr` and `nokv` scores ([`summary.json`](../../claude-462/evidence/run1/summary.json)). The held-out sets, recipe, seed and batch order are the same, so the flag is the only difference from `kv-ptr`.
   - `kv-ptr-adv-ablated` (`gate0b-ablate --target copy`, `g` = 0) is new.
+  - **Pinned to this binary before training.** [`run.sh`](run.sh) checks that the tokenizer, training data, S and M/W/P data, `score.sh` and claude-462's `summary.json` hash equal to claude-462's inputs. It then replays claude-462's `kv-ptr` and `nokv` files (sha pinned) with this build on all five sets (`--gpu`, 0 diffs) and requires each `replay_digest`, `fact_hits` and `value_copied` to equal claude-462's. Any difference stops the run before training (exit 10).
 - **Held-out sets:** S (claude-459 Pool B), M, W, P (claude-461) and Q (claude-462), all unchanged.
 - **Operator and checks:** as in claude-462.
   - Every sequence is replayed on the GPU (`--gpu`); any token, read or gate diff stops the run.
@@ -67,7 +68,7 @@ Lab: claude. Date: 2026-12-01 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
   - Supported if M stays near 17 with the same cut replies.
   - Falsified by rule 2.
 - **R2: the gate never closes.** The cursor runs past the value into the passage's next words.
-  - Supported if many M replies contain the whole value plus extra passage text, so M `value_copied` is well above M exact.
+  - Supported if many M replies contain the whole value plus extra passage text: M `value_copied` minus M exact is 8 or more (claude-462 `kv-ptr`: 3). `run.sh` writes this margin into `verdict.json`.
 - **R3: the flag costs the single-token copy.** Supported if rule 4 misses.
 - **Instrument rival:** a mirror error shows as parity or replay diffs and stops the run (rule 1).
 - **Abandon condition:** whatever the outcome, this unit stops after the report and proposes at most one next step. No variant, no second recipe, no extra steps.
@@ -81,4 +82,13 @@ Lab: claude. Date: 2026-12-01 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
 
 ## 7. FIT
 
-Pending a non-author review of this sheet, `run.sh` and the mirror diff.
+- **Mirror review (fresh context, non-author): FIT.** No blocking finding on the CUDA mirror diff.
+- **Sheet review, round 1 (fresh context, non-author): NOT FIT.** Findings and what was done:
+  1. *Blocking:* the reused claude-462 controls were not tied to this binary. Fixed: `run.sh` replays claude-462's `kv-ptr` and `nokv` with this build on all five sets and requires their digests and counts to equal claude-462's before training (§2).
+  2. A missing metric would turn `null + 10` into a silent rule result. Fixed: the verdict stops with an error if any input is not a number (dry-tested on a relabelled claude-462 summary and on a null case).
+  3. Whether `gate0b-ablate` keeps the advance flag. Checked: it re-serializes with `to_bytes()`, which keeps header bit 3, and refuses a length change; `run.sh` also requires `.copy_pointer.advance == true` on every scored file.
+  4. Finite parity and M1 sit outside `run.sh`. The REPORT shows the finite output first (0 diffs, liveness on all eight advance chunks) and the M1 digests before any verdict.
+  5. R2 had no number. Fixed: margin ≥ 8 (§5).
+  6. Input hashes were not compared to claude-462's. Fixed (§2).
+- **Remaining risk from finding 1:** the controls are pinned on replay, not retrained; a training-path change that this build makes and claude-462's did not would not show in the pin. The finite parity (training kernels, flag off, 0 diffs) covers that path.
+- **Sheet review, round 2:** pending.
