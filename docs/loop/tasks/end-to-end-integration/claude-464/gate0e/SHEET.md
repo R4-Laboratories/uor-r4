@@ -91,4 +91,6 @@ Lab: claude. Date: 2026-12-01 (UTC). Order: [ORDER.md](../ORDER.md). Owner appro
   5. R2 had no number. Fixed: margin ≥ 8 (§5).
   6. Input hashes were not compared to claude-462's. Fixed (§2).
 - **Remaining risk from finding 1:** the controls are pinned on replay, not retrained; a training-path change that this build makes and claude-462's did not would not show in the pin. The finite parity (training kernels, flag off, 0 diffs) covers that path.
-- **Sheet review, round 2:** pending.
+- **Sheet review, round 2 (fresh context, non-author): FIT.** Fixes 1, 2, 5 and 6 confirmed in `run.sh` and fail closed; the verdict matches rules 2–5 and R2; no path lets an instrument failure produce a verdict. Five non-blocking notes: the `want != "null"` guard is dead (rows are hash-pinned and all present); the control check omits `gates_checked` (digest equality pins the tokens); `--unit` might enter the digest (checked: `replay_digest` hashes only prompts, emitted tokens, stops, greedy picks and reads, `gate0b.rs`); M `value_copied` is type-checked at scoring; `wick_verdict` excludes finite parity and M1, which the REPORT shows first.
+
+TEST FITNESS: FIT (round 2, fresh-context non-author review at a1518050c)
