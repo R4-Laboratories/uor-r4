@@ -1,8 +1,8 @@
 //! Ordinary role history through the prepared lossless UORBFY04 transition.
 
 use super::butterfly_common::{
-    bound_tokenizer, prefix_hash, prompt_ids, prompt_with_source, read_bounded, verify_hash,
-    Result, BOS, EOS, MAX_ARTIFACT_BYTES, MAX_OUTPUT_TOKENS, MAX_TOKENIZER_BYTES,
+    bound_tokenizer, prefix_hash, prompt_ids_per_turn, prompt_with_source_per_turn, read_bounded,
+    verify_hash, Result, BOS, EOS, MAX_ARTIFACT_BYTES, MAX_OUTPUT_TOKENS, MAX_TOKENIZER_BYTES,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -410,9 +410,12 @@ fn run(args: &[OsString], mut output: impl Write) -> Result<Stop> {
     )?;
     let messages = read_bounded(Path::new(messages_path), MAX_MESSAGE_BYTES, "messages")?;
     let (prefix, source_range) = if copy_path.is_some() || learned_pin.is_some() {
-        prompt_with_source(&messages, &tokenizer, "Butterfly V4")?
+        prompt_with_source_per_turn(&messages, &tokenizer, "Butterfly V4")?
     } else {
-        (prompt_ids(&messages, &tokenizer, "Butterfly V4")?, None)
+        (
+            prompt_ids_per_turn(&messages, &tokenizer, "Butterfly V4")?,
+            None,
+        )
     };
     let source = copy_path
         .map(|path| -> Result<Option<SourceAddress>> {
@@ -605,7 +608,7 @@ mod tests {
         let malformed_pin = hex::encode(Sha256::digest(malformed));
         assert!(bound_reader(&malformed, &malformed_pin, &hex::encode(tokenizer_sha)).is_err());
         let input = br#"[{"role":"user","content":"B. What?"}]"#;
-        let (prefix, user) = prompt_with_source(input, &tokenizer, "Butterfly V4")?;
+        let (prefix, user) = prompt_with_source_per_turn(input, &tokenizer, "Butterfly V4")?;
         let user = user.unwrap();
         let mut state = LearnedSource::new(&reader, &prefix, user.clone(), &tokenizer, true);
         assert_eq!(state.source_range, Some(user.start..user.start + 3));
@@ -732,13 +735,50 @@ mod tests {
             {"role":"assistant","content":"At home."},
             {"role":"user","content":"And now?"}
         ]"#;
-        let prefix = prompt_ids(messages, &tokenizer, "Butterfly V4")?;
+        let prefix = prompt_ids_per_turn(messages, &tokenizer, "Butterfly V4")?;
         let exact = b"<|bos|>User: Where?\nAssistant: At home.<|eos|>\nUser: And now?\nAssistant:";
         assert_eq!(
             tokenizer.decode_bytes(&prefix.iter().copied().map(u32::from).collect::<Vec<_>>()),
             exact
         );
-        assert!(prompt_ids(b"[]", &tokenizer, "Butterfly V4").is_err());
+        assert!(prompt_ids_per_turn(b"[]", &tokenizer, "Butterfly V4").is_err());
+
+        // per-turn/v1: facts told as consecutive user turns, then the question.
+        let per_turn = br#"[
+            {"role":"user","content":"I work at the mill."},
+            {"role":"user","content":"I live by the lake."},
+            {"role":"user","content":"Where?"}
+        ]"#;
+        let prefix_pt = prompt_ids_per_turn(per_turn, &tokenizer, "Butterfly V4")?;
+        assert_eq!(
+            tokenizer.decode_bytes(&prefix_pt.iter().copied().map(u32::from).collect::<Vec<_>>()),
+            b"<|bos|>User: I work at the mill.\nUser: I live by the lake.\nUser: Where?\nAssistant:"
+                .as_slice()
+        );
+        let (_, range) = prompt_with_source_per_turn(per_turn, &tokenizer, "Butterfly V4")?;
+        let range = range.ok_or("per-turn history has no current user span")?;
+        assert_eq!(
+            tokenizer.decode_bytes(
+                &prefix_pt[range]
+                    .iter()
+                    .copied()
+                    .map(u32::from)
+                    .collect::<Vec<_>>()
+            ),
+            b" Where?".as_slice()
+        );
+        // The V3 and P4 alternation stays strict.
+        assert!(crate::butterfly_common::prompt_ids(per_turn, &tokenizer, "Butterfly V3").is_err());
+        for bad in [
+            br#"[{"role":"assistant","content":"Hi."},{"role":"user","content":"Where?"}]"#.as_slice(),
+            br#"[{"role":"user","content":"Where?"},{"role":"assistant","content":"Here."}]"#,
+            br#"[{"role":"user","content":"A."},{"role":"assistant","content":"B."},{"role":"assistant","content":"C."},{"role":"user","content":"D?"}]"#,
+            br#"[{"role":"user","content":"A."},{"role":"user","content":"  "},{"role":"user","content":"D?"}]"#,
+            br#"[{"role":"system","content":"A."},{"role":"user","content":"D?"}]"#,
+            br#"[{"role":"user","content":"A."},{"role":"system","content":"B."},{"role":"user","content":"D?"}]"#,
+        ] {
+            assert!(prompt_ids_per_turn(bad, &tokenizer, "Butterfly V4").is_err());
+        }
         assert!(reply(&prepared, &[], 1, |_, id| Ok(id), |_| {}).is_err());
 
         let mut boundaries = Vec::new();
@@ -780,7 +820,7 @@ mod tests {
             {"role":"assistant","content":"At home."},
             {"role":"user","content":"New B  "}
         ]"#;
-        let (prefix, range) = prompt_with_source(input, &tokenizer, "Butterfly V4")?;
+        let (prefix, range) = prompt_with_source_per_turn(input, &tokenizer, "Butterfly V4")?;
         let range = range.ok_or("missing test source range")?;
         let copy_id = u16::from(b'B') + 3;
         let mut address = SourceAddress {
@@ -842,7 +882,7 @@ mod tests {
         let input = serde_json::to_vec(&json!([{
             "role": "user", "content": " \u{2003}é\r\nX\rY\u{2003} "
         }]))?;
-        let (prefix, range) = prompt_with_source(&input, &tokenizer, "Butterfly V4")?;
+        let (prefix, range) = prompt_with_source_per_turn(&input, &tokenizer, "Butterfly V4")?;
         let range = range.ok_or("missing test source range")?;
         let address = |piece: usize, byte_start, byte_end| SourceAddress {
             messages_sha256: hex::encode(Sha256::digest(&input)),
