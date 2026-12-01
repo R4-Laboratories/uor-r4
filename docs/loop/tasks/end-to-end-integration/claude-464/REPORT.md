@@ -92,6 +92,7 @@ All on Wick's 4090, shared with another lab's job (its pid untouched), $0, no po
 
 - **The sheet's §6 branch that applies is R1** (in its narrower, word-boundary form, read after the run). It says the next step is a design unit, not a run. **[claude] One step is proposed to the owner in the PR, not run:** log the cursor (entry and weight) in the replay's per-step reads, then re-score this same `kv-ptr-adv` on W, P and Q on Wick with `--gpu`. No training. That separates "cursor on the next word, head wins" from "cursor lost at the space" before any design.
 - **No variant was run.** More steps, a different mix or a stop rule would each be a new configuration; the abandon rule ends the unit here (§4.1).
+- **Code review notes, not blocking** (fresh-context exact-head review, APPROVE): `kv_on` with the advance bit but no copy bit is silently a plain read (Rust never sends it; a host-side refusal would make it explicit); `reset_votes` is cleared on every step, which is safe only while the advance stays inside the copy branch; the liveness check covers chunk 0 only (carry-chunk parity covers later chunks indirectly).
 - **P and Q stay at 0.** They need a trained reply frame for new prose (claude-462's R3), which the advance does not address.
 - **The panel instrument from claude-461** (the client refuses consecutive user turns) is unchanged. The M2 headline is unchanged.
 - The D94 freeze stays. Both checkpoints stay on Wick under `~/work/claude/c464/run1`. The laptop M1 copy and builds are deleted at close.
