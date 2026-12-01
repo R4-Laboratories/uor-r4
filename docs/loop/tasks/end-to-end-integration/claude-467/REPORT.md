@@ -44,7 +44,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 |---|---|---|---|---|
 | complete | 85/256 | **121/256** | 0 | 0 |
 | pairs (both questions right, distinct) | 0/128 | **22/128** | 0 | 0 |
-| `role_swapped` complete | 79 | **33** | 0 | 0 |
+| `role_swapped` complete (pairs) | 79 (0) | **33** (2) | 0 | 0 |
 | `no_memory` complete | 0 | 0 | 0 | 0 |
 | P exact (copied) | 0 (40) | 7 (32) | 0 (0) | 0 (0) |
 | Q exact (copied) | 0 (36) | 8 (36) | 0 (0) | 0 (0) |
@@ -60,7 +60,7 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   - Of the 128 pairs:
     - 23 have both replies containing their own value (22 of them exact, which is the pairs count);
     - 54 differ with one right;
-    - 25 give both questions the same value (claude-466: 55);
+    - 25 give both questions the same reply, one of them right (claude-466: 55);
     - 26 differ with neither right.
   - The same `classes.jq` run on claude-466's replay gives its counts within one row (asked 41/44 and other 42/39, against the 42/40 that claude-466's report states).
 - **`role_swapped` now answers the other question:** with the pair mate's question, case 0 answers "porphyry belvedere." where this case's answer is "basalt loggia.". The reply follows the question asked, not the context alone.
@@ -150,10 +150,10 @@ Controls: ablated and `nokv` are 0 on every set, and `no_memory` is 0 on every f
 - **Pre-registration (§4.5):** the sheet, the predictions, `run.sh` and the decision rules were committed and rated FIT before any reply was seen.
 - **Rivals:**
   - **R1 (the dropped gradient is the root cause): supported, not complete.** With the route on, the question chooses the copied fact (asked 125 against other 42; `role_swapped` −88). But pairs reach 22, not 52.
-  - **R2 (the question is gone before `Assistant:`): not tested.** Its diagnostic was pre-registered only for pairs ≤ 6. The wording table above shows where the question still fails to address the read: imperatives and "What is my … job" questions.
+  - **R2 (the question is gone before `Assistant:`): not tested.** Its diagnostic was pre-registered only for pairs ≤ 6. The wording table above shows which wordings still fail (imperatives and "What is my … job" questions); it does not say why.
   - **R3 (the copy path ignores the query): falsified.** The asked-versus-other split moved from 85/82 to 125/42.
   - **R4 (the route destabilises training): falsified.** Final loss is 22,814 against 33,766, and complete rose.
-- **L-007:** every instrument gate passed before any score was read.
+- **L-007:** every Wick instrument gate passed before any score was read; the M1 digest was checked afterwards on the laptop and passed.
 - **L-010:** `no_memory` and `role_swapped` are reported on every file.
 
 ## Still open
