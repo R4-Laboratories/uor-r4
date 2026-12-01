@@ -875,6 +875,58 @@ mod tests {
         Ok(())
     }
 
+    /// claude-466: `m2-fresh256` tells each fact in its own user turn (per-turn/v1). The V4
+    /// client takes that history and encodes it as the replay does; V3's strict path refuses it;
+    /// malformed per-turn histories are still refused.
+    #[test]
+    fn per_turn_histories_encode_exactly_and_malformed_ones_are_refused() -> Result<()> {
+        let tokenizer = ByteBpeTokenizer::from_tokenizer_json_bytes(&fixture_tokenizer())
+            .ok_or("invalid fixture tokenizer")?;
+        let history = serde_json::to_vec(&json!([
+            {"role": "user", "content": "I work at the mill."},
+            {"role": "user", "content": "I live by the lake."},
+            {"role": "user", "content": "Where?"}
+        ]))?;
+        let (prefix, range) = prompt_with_source_per_turn(&history, &tokenizer, "Butterfly V4")?;
+        assert_eq!(prefix[0], BOS);
+        let text: Vec<u8> = prefix[1..].iter().map(|&id| (id - 3) as u8).collect();
+        assert_eq!(
+            String::from_utf8(text)?,
+            "User: I work at the mill.\nUser: I live by the lake.\nUser: Where?\nAssistant:"
+        );
+        let range = range.ok_or("missing source range")?;
+        let source: Vec<u8> = prefix[range].iter().map(|&id| (id - 3) as u8).collect();
+        assert_eq!(source, b" Where?");
+        assert_eq!(
+            prompt_ids_per_turn(&history, &tokenizer, "Butterfly V4")?,
+            prefix
+        );
+        assert!(crate::butterfly_common::prompt_ids(&history, &tokenizer, "Butterfly V3").is_err());
+        let with_reply = serde_json::to_vec(&json!([
+            {"role": "user", "content": "I work at the mill."},
+            {"role": "assistant", "content": "Noted."},
+            {"role": "user", "content": "I live by the lake."},
+            {"role": "user", "content": "Where?"}
+        ]))?;
+        assert!(prompt_ids_per_turn(&with_reply, &tokenizer, "Butterfly V4").is_ok());
+        for bad in [
+            json!([{"role": "assistant", "content": "Hi."}, {"role": "user", "content": "Where?"}]),
+            json!([{"role": "user", "content": "I work at the mill."}, {"role": "assistant", "content": "Noted."}]),
+            json!([{"role": "user", "content": "A."}, {"role": "assistant", "content": "B."},
+                   {"role": "assistant", "content": "C."}, {"role": "user", "content": "Where?"}]),
+            json!([{"role": "user", "content": ""}, {"role": "user", "content": "Where?"}]),
+            json!([{"role": "system", "content": "Be brief."}, {"role": "user", "content": "Where?"}]),
+            json!([]),
+        ] {
+            let bytes = serde_json::to_vec(&bad)?;
+            assert!(
+                prompt_ids_per_turn(&bytes, &tokenizer, "Butterfly V4").is_err(),
+                "accepted {bad}"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn source_coordinates_use_raw_bytes_across_v2_trim_and_newline_normalization() -> Result<()> {
         let tokenizer = ByteBpeTokenizer::from_tokenizer_json_bytes(&fixture_tokenizer())
