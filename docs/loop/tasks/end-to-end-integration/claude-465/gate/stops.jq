@@ -33,9 +33,13 @@ def median: sort | if length == 0 then null else .[(length / 2 | floor)] end;
   | kind($c.fact_reply; $c.fact_expected) as $k
   | select($k == "cut_at_word_boundary" or $k == "cut_mid_word")
   | ($c.fact_reads | stop_row($c.fact_expected)) as $h
-  | if $h == null then {id: $c.id, kind: $k, class: "unlocated"}
+  | (if $h == null then null else $c.fact_expected[($h.done | length):] end) as $rest
+  # The stop step must sit where the reply itself ends: the text emitted before it equals the
+  # reply without its end punctuation, and a word-boundary stop's expected rest starts at the space.
+  | if $h == null or $h.done != ($c.fact_reply | strip_end)
+       or ($k == "cut_at_word_boundary" and (($rest | startswith(" ")) | not))
+    then {id: $c.id, kind: $k, class: "unlocated"}
     else $c.fact_reads[$h.j] as $row
-      | ($c.fact_expected[($h.done | length):]) as $rest
       | (if ($row.cursor | length) == 0 then null else ($row.cursor | max_by(.[2])) end) as $top
       | ([$c.fact_reads[0:$h.j][] | .gate] | median) as $gmed
       | {
