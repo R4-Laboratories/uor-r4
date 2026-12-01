@@ -460,7 +460,7 @@ pub fn cmd_gate0b_replay(args: &[String]) -> Res<()> {
     let copy = model.kv.as_ref().and_then(|k| k.copy.as_ref()).map(|c| {
         let nz = c.w.iter().filter(|&&w| w != 0).count();
         let max = c.w.iter().map(|&w| i32::from(w).abs()).max().unwrap_or(0);
-        json!({"w_nonzero": nz, "w_max_abs": max, "b_q14": c.b_q14, "dim": c.w.len()})
+        json!({"w_nonzero": nz, "w_max_abs": max, "b_q14": c.b_q14, "dim": c.w.len(), "advance": c.advance})
     });
     let mean = |s: i64, n: i64| if n == 0 { Value::Null } else { json!(s / n) };
     let gates = json!({
@@ -671,7 +671,7 @@ pub fn cmd_gate0b_train(args: &[String]) -> Res<()> {
     let copy = model.kv.as_ref().and_then(|k| k.copy.as_ref()).map(|c| {
         let nz = c.w.iter().filter(|&&w| w != 0).count();
         let max = c.w.iter().map(|&w| i32::from(w).abs()).max().unwrap_or(0);
-        json!({"w_nonzero": nz, "w_max_abs": max, "b_q14": c.b_q14, "dim": c.w.len()})
+        json!({"w_nonzero": nz, "w_max_abs": max, "b_q14": c.b_q14, "dim": c.w.len(), "advance": c.advance})
     });
     let report = json!({
         "unit": unit, "what": "gate0b-train", "arm": arm, "data_sha256": data_sha,
