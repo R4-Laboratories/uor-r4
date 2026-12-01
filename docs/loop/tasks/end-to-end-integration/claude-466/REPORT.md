@@ -40,14 +40,14 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
 
 ## Measurements
 
-**Scores through the ordinary client** (all equal to the replay; [`summary.json`](evidence/run2/summary.json), [`verdict.json`](evidence/run2/verdict.json)):
+**Scores through the ordinary client** (all equal to the replay; [`summary.json`](evidence/run2/summary.json), [`verdict.json`](evidence/run2/verdict.json); the "before" column: `m2-fresh256` from step 1 of this run, P and Q from [claude-464's report](../claude-464/REPORT.md) and its [P](../claude-464/evidence/run1/kv-ptr-adv-P-client-score.json) and [Q](../claude-464/evidence/run1/kv-ptr-adv-Q-client-score.json) scores):
 
 | Measure | claude-464 `kv-ptr-adv` (before) | `kv-ptr-adv` | `kv-ptr-adv-ablated` | `nokv` |
 |---|---|---|---|---|
 | P exact (turn 1) | 0/64 | **0/64** | 0/64 | 0/64 |
-| P value copied | 4/64 | 40/64 | 0 | 0 |
+| P value copied | 0/64 | 40/64 | 0 | 0 |
 | Q exact | 0/64 | **0/64** | 0/64 | 0/64 |
-| Q value copied | 1/64 | 36/64 | 0 | 0 |
+| Q value copied | 0/64 | 36/64 | 0 | 0 |
 | `m2-fresh256` complete | 0/256 | **85/256** | 0/256 | 0/256 |
 | `m2-fresh256` pairs (bar 52/128) | 0/128 | **0/128** | 0/128 | 0/128 |
 | `no_memory` complete | 0 | 0 | 0 | 0 |
@@ -63,14 +63,14 @@ Lab: claude. Item: [End-to-end integration](../../../../roadmap/items/end-to-end
   - `kv-ptr-adv` loss_q15 fell 596,579 → 75,358 (step 1,000) → 33,766.
   - `nokv` fell 568,621 → 138,023. The read lowers training loss 4×.
   - The `kv-ptr-adv` file carries the advance flag (pointer dim 1,024).
-- **Why 85 and 0 pairs (`kv-ptr-adv`, 256 replies):**
+- **Why 85 and 0 pairs (`kv-ptr-adv`, 256 replies;** [`order-classes.json`](evidence/m1-laptop/order-classes.json), [`pair-classes.json`](evidence/m1-laptop/pair-classes.json), computed with jq from the laptop replay and the exported conversations**):**
   - every case tells 2 facts; whether the asked fact came first or last makes no difference (correct 41 vs 44, other fact 42 vs 40, neither 45 vs 44);
   - of the 128 pairs: 55 give both questions the same copied value (one right); 30 give different replies with one right; 41 include an acknowledgement and none right; 2 give the same acknowledgement.
 - **M1:**
   - The laptop non-CUDA replay of `kv-ptr-adv` on `m2-fresh256` gives digest `59e9675a…23ae1`, equal to Wick's GPU digest, also 85/256.
-  - The laptop's `uor-chat` replies equal Wick's client replies byte for byte on all 256.
+  - The laptop's `uor-chat` replies ([file](evidence/m1-laptop/kv-ptr-adv-fresh-client-replies.json)) equal Wick's run2 client replies ([file](evidence/run2/kv-ptr-adv-fresh-client/replies.json)) byte for byte (`cmp`) on all 256.
   - Decode speed: **1,581.7 tok/s** on the laptop CPU for the integer forward the client runs (`fresh256-replay`, `decode_tok_per_s`); 746.1 tok/s for the Wick GPU replay with its CPU cross-check.
-  - Client wall clock: 256 replies in 42 s on the laptop, including a process start and model load per call.
+  - Client wall clock: 256 replies in 42 s on the laptop, timed by the shell around `fresh-client.sh` (not recorded in a file), including a process start and model load per call.
 
 **Verbatim replies through `uor-chat`, `kv-ptr-adv`:**
 
@@ -125,7 +125,8 @@ Controls: `nokv` P "The boat was called botanical."; `nokv` `m2` "the pepler hum
   - the exported conversations equal the panel's own turns, decoded independently from `inputs.json`;
   - client == replay on all 12 scored sets (text and stop), with equal counts and 64 turns for P/Q and 256 rows for `m2`;
   - one batch order for both arms; the advance flag is set; the ablated gate is 0 on P and Q.
-- **M1:** the laptop digest equals Wick's (above). [claude] This closes the sheet's last instrument rule by hand; `verdict.json` holds "pending" for it.
+- **M1:** the laptop digest equals Wick's (above; [`kv-ptr-adv-fresh-replay-cpu.json`](evidence/m1-laptop/kv-ptr-adv-fresh-replay-cpu.json) `replay_digest`). [claude] `verdict.json` was sealed by `run.sh` before M1 ran and still reads "pending"; this line closes the sheet's last instrument rule by hand.
+- **Reused training, checked by hand after review:** `run.sh` checked each reused file against its report's checkpoint sha, data sha, steps and unit. The reviewer noted it did not check the arm, base, seed or recipe fields. Read from the two train reports: `.arm` is `kv-ptr-adv` and `nokv` as named; base `8b67ccef…`, seed 20261130, lr_q8 8192, batch 32, eps 16, EOS shift 2 and weight-decay shift 20 on both; `o_gain_init_q12` 256 and 0 (the `nokv` arm has no read).
 - **Tests:**
   - `cargo test --release` in `claude-457/butterfly-v4` (non-CUDA): 22 passed.
   - `cargo test --release -p uor-r4-integer --features chat-client,butterfly-v4-client --bin uor-chat`: 5 passed, including the new per-turn test, whose negative gate fails as it should.
@@ -141,7 +142,7 @@ Controls: `nokv` P "The boat was called botanical."; `nokv` `m2` "the pepler hum
     - verdict and client: NOT FIT on the H1 set pairing, fixed exactly as written.
   - The plural check then caught "dogs" in the value pool, so the data was regenerated and repinned before the run.
 - **Rivals:**
-  - **R1 (wording overfit):** partly supported. Varied wording moved `m2` from 0 to 85 complete and P/Q copied from 4/1 to 40/36. But exact stays at 0 on prose and pairs at 0.
+  - **R1 (wording overfit):** partly supported. Varied wording moved `m2` from 0 to 85 complete and P/Q copied from 0/0 (claude-464) to 40/36. But exact stays at 0 on prose and pairs at 0.
   - **R2 (the head learns answers without the read):** falsified. `nokv` and ablated are 0 everywhere.
   - **R3 (the reply form is wrong, not the recall):** supported on P/Q (copied exceeds exact by 40 and 36). The form is the passage's own sentence continued, with the wrong subject.
   - **R4 (per-turn histories out of reach):** falsified. The replies are values, not echoes.
