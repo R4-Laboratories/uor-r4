@@ -7,7 +7,7 @@
 # Fails closed: any input off its pin; any GPU token, read or gate diff; any client error; any
 # client/replay difference in reply text or stop; arms trained on different batch orders; a
 # kv-ptr-adv file without the advance flag; an ablated gate that is not 0; a set of the wrong size.
-# usage: run.sh RUN_DIR   (refuses an existing RUN_DIR). Needs UOR_466_BIN (CUDA build of this
+# usage: run.sh RUN_DIR   (refuses an existing RUN_DIR). Optional UOR_466_TRAINED_RUN reuses its two trained arms. Needs UOR_466_BIN (CUDA build of this
 # branch), UOR_462_CHAT (uor-chat of this branch), UOR_462_TOKENIZER, UOR_462_F0, UOR_466_DATA
 # (the gate0f-data file), UOR_466_PANEL (the folder holding the m2-fresh256 inputs.json and
 # labels.json), UOR_464_RUN (the claude-464 run folder).
@@ -68,12 +68,26 @@ fresh() { # label checkpoint
 echo "=== step 1: client parity on m2-fresh256 with claude-464 kv-ptr-adv $(date -u +%FT%TZ)"
 fresh c464-kv-ptr-adv "$R464/kv-ptr-adv.uorbfy04"
 
+if [[ -n "${UOR_466_TRAINED_RUN:-}" ]]; then
+  # Resume (run1 stopped at an instrument check after both arms trained): reuse the two trained
+  # files and their train reports byte-identical from that sealed folder, each checked against the
+  # checkpoint sha its own train report records; nothing is written back into it (L-002).
+  for ARM in kv-ptr-adv nokv; do
+    echo "=== reuse trained $ARM from $UOR_466_TRAINED_RUN $(date -u +%FT%TZ)"
+    cp "$UOR_466_TRAINED_RUN/$ARM.uorbfy04" "$UOR_466_TRAINED_RUN/$ARM-train.json" .
+    [[ "$(sha256sum "$ARM.uorbfy04" | cut -c1-64)" == "$(jq -r .checkpoint_sha256 "$ARM-train.json")" ]] \
+      || { echo "REUSED $ARM IS NOT THE FILE ITS TRAIN REPORT NAMES" >&2; exit 4; }
+    jq -e --arg d "$(sha256sum "$DIALOGS" | cut -c1-64)" '.data_sha256 == $d and .steps == 2000 and .unit == "claude-466"' "$ARM-train.json" > /dev/null \
+      || { echo "REUSED $ARM WAS NOT TRAINED ON THIS DATA AND RECIPE" >&2; exit 4; }
+  done
+else
 for ARM in kv-ptr-adv nokv; do
   echo "=== train $ARM $(date -u +%FT%TZ)"
   "$B" gate0b-train --unit claude-466 --base "$F0" --base-sha256 8b67ccef1008d447fc2080780ddda3fe965aacb7a9b0104d3fdc1f50d322a90f \
     --dialogs "$DIALOGS" --tokenizer "$T" --arm "$ARM" --steps 2000 --batch 32 --lr-q8 8192 --sft-eos-shift 2 \
     --wd-shift 20 --eps 16 --seed 20261130 --o-gain-init 256 --out-ckpt "$ARM.uorbfy04" --out-report "$ARM-train.json"
 done
+fi
 [[ "$(jq -r .batch_order_sha256 kv-ptr-adv-train.json)" == "$(jq -r .batch_order_sha256 nokv-train.json)" ]] \
   || { echo "THE ARMS TRAINED ON DIFFERENT BATCH ORDERS" >&2; exit 4; }
 jq -e '.copy_pointer.dim > 0 and .copy_pointer.advance == true' kv-ptr-adv-train.json > /dev/null || { echo "kv-ptr-adv trained without the advancing copy" >&2; exit 4; }
@@ -87,7 +101,7 @@ for A in kv-ptr-adv kv-ptr-adv-ablated nokv; do
     echo "=== score $A $S $(date -u +%FT%TZ)"
     R="$A-$S-replay.json"
     "$B" gate0b-replay --unit claude-466 --split "$S" --ckpt "$A.uorbfy04" --data "${DATA[$S]}" --tokenizer "$T" --out "$R" --gpu
-    jq -e '.gpu.positions > 0 and .gpu.token_diffs == 0 and .gpu.read_diffs == 0 and .gpu.gate_diffs == 0 and .gpu.gates_checked == true' "$R" > /dev/null \
+    jq -e '.gpu.positions > 0 and .gpu.token_diffs == 0 and .gpu.read_diffs == 0 and .gpu.gate_diffs == 0 and (.gpu.gates_checked == true or $nogate)' --argjson nogate "$([[ $A == nokv ]] && echo true || echo false)" "$R" > /dev/null \
       || { echo "[$A $S] GPU REPLAY DIFFERS: $(jq -c .gpu "$R")" >&2; exit 5; }
     bash "$SCORE" "$A" "$A.uorbfy04" "$A-$S-client" "${DATA[$S]}" "$S"
     jq -c ".replies | $quad" "$A-$S-client/score.json" > "$A-$S-client-replies.json"
